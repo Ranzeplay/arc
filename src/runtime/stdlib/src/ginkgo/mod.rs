@@ -12,27 +12,24 @@ pub type NativeFunction = fn(&[ValueRef]) -> Result<Option<ValueRef>, String>;
 
 #[derive(Clone, Copy)]
 pub struct Function {
+    pub id: u32,
     /// The compiler's full Ginkgo symbol signature, before DJB2 hashing.
     pub signature: &'static str,
     pub invoke: NativeFunction,
 }
 
+static FUNCTION_SCOPES: [&[Function]; 2] = [
+    console::ArcStdConsole::FUNCTIONS,
+    array::ArcStdArray::FUNCTIONS,
+];
+
 /// Native functions available to the Ginkgo executor.
-pub fn functions() -> &'static [Function] {
-    &[
-        console::PRINT_STRING,
-        console::PRINT_INTEGER,
-        console::READ_STRING,
-        console::READ_INTEGER,
-        console::PRINT_DECIMAL,
-        console::READ_DECIMAL,
-        array::CREATE_ARRAY,
-        array::PUSH_ARRAY,
-        array::REMOVE_ELEMENT_FROM_ARRAY,
-        array::GET_ARRAY_SIZE,
-        array::RESIZE_ARRAY,
-        array::CREATE_ARRAY_WITH_SIZE,
-    ]
+pub fn functions() -> impl Iterator<Item = &'static Function> {
+    FUNCTION_SCOPES.iter().flat_map(|scope| scope.iter())
+}
+
+pub fn function_by_id(id: u32) -> Option<&'static Function> {
+    functions().find(|f| f.id == id)
 }
 
 fn argument(arguments: &[ValueRef], index: usize) -> Result<ValueRef, String> {

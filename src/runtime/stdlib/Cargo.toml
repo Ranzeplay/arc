@@ -7,3 +7,4 @@ edition = "2024"
 arc_shared = { workspace = true }
 arc_scope_dispatcher = { workspace = true }
 arc_manual_function_id = { workspace = true }
+arc_ginkgo_stdlib_macros = { workspace = true }

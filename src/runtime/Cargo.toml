@@ -9,6 +9,7 @@ members = [
     "shared",
     "macros/scope_dispatcher",
     "macros/manual_function_id",
+    "macros/ginkgo_stdlib",
     "macros/instruction_factory",
     "tests",
 ]
@@ -21,6 +22,7 @@ arc_stdlib = { path = "stdlib" }
 arc_instruction_factory = { path = "macros/instruction_factory" }
 arc_manual_function_id = { path = "macros/manual_function_id" }
 arc_scope_dispatcher = { path = "macros/scope_dispatcher" }
+arc_ginkgo_stdlib_macros = { path = "macros/ginkgo_stdlib" }
 
 clap = { version = "~4.6", features = ["color", "derive"] }
 colog = "~1.4"
