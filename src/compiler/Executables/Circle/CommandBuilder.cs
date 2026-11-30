@@ -69,9 +69,14 @@ namespace Arc.Compiler.Circle
 
             command.Validators.Add(context =>
             {
-                if (context.GetValue(inputArgument)?.Length == 0)
+                var inputs = context.GetValue(inputArgument) ?? [];
+                if (inputs.Length == 0)
                 {
                     context.AddError("No input file path provided");
+                }
+                foreach (var input in inputs.Where(input => input.StartsWith('-')))
+                {
+                    context.AddError($"Unrecognized command or argument '{input}'.");
                 }
                 if (context.GetValue(compressOption) && !context.GetValue(ginkgoOption))
                     context.AddError("--compress requires --ginkgo");

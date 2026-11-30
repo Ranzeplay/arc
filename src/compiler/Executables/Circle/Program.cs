@@ -2,4 +2,11 @@
 using System.CommandLine;
 
 var command = CommandBuilder.BuildCommand();
-return await command.Parse(args).InvokeAsync();
+var parseResult = command.Parse(args);
+if (parseResult.Errors.Count > 0)
+{
+    foreach (var error in parseResult.Errors)
+        Console.Error.WriteLine(error.Message);
+    return 1;
+}
+return await parseResult.InvokeAsync();

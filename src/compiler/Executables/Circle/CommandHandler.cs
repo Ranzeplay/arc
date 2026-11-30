@@ -38,6 +38,7 @@ namespace Arc.Compiler.Circle
             logger.LogInformation("Analyzing source code structure");
             var compilationUnits = new List<ArcCompilationUnit>();
             var syntaxErrors = new List<string>();
+            var inputErrors = new List<string>();
             foreach (var path in inputs)
             {
                 try
@@ -49,6 +50,21 @@ namespace Arc.Compiler.Circle
                 {
                     syntaxErrors.AddRange(exception.Diagnostics);
                 }
+                catch (IOException exception)
+                {
+                    inputErrors.Add($"{path}: {exception.Message}");
+                }
+                catch (UnauthorizedAccessException exception)
+                {
+                    inputErrors.Add($"{path}: {exception.Message}");
+                }
+            }
+            if (inputErrors.Count > 0)
+            {
+                foreach (var error in inputErrors)
+                    logger.LogError("{}", error);
+                logger.LogError("Failed to read {} input file(s)", inputErrors.Count);
+                return 1;
             }
             if (syntaxErrors.Count > 0)
             {
