@@ -16,6 +16,13 @@ pub enum PackageType {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, FromRepr)]
 #[repr(u8)]
+pub enum CompressionType {
+    Uncompressed = 0,
+    Zstd = 1,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, FromRepr)]
+#[repr(u8)]
 pub enum SymbolKind {
     Namespace = 0x01,
     Function = 0x02,
