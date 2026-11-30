@@ -3,7 +3,6 @@ use std::collections::BTreeMap;
 use strum_macros::FromRepr;
 
 mod opcode;
-use crate::models::execution::data::DataValue;
 pub use opcode::Opcode;
 
 pub mod instructions;

@@ -90,7 +90,7 @@ impl ComplexDataValue {
             .symbols
             .get(&complex_type.group_id)
             .unwrap();
-        let group = match &group_symbol.value {
+        let _ = match &group_symbol.value {
             Symbol::Group(group) => group,
             _ => panic!("Data type is not a group"),
         };
