@@ -69,7 +69,7 @@ fn package(
 fn all_opcodes_have_the_compiler_lengths() {
     let lengths = [
         1, 8, 8, 8, 8, 8, 6, 8, 8, 8, 8, 8, 8, 6, 8, 8, 8, 8, 8, 8, 1, 9, 12, 5, 4, 4, 4, 2, 8, 6,
-        6, 6, 10, 8, 8, 8, 6, 10, 10,
+        6, 6, 10, 8, 8, 8, 6, 10, 10, 8, 8,
     ];
     let mut code = Vec::new();
     for (opcode, length) in lengths.into_iter().enumerate() {
@@ -86,7 +86,7 @@ fn all_opcodes_have_the_compiler_lengths() {
         &code,
     );
     let decoded = decode(&bytes).unwrap();
-    assert_eq!(decoded.instructions.len(), 39);
+    assert_eq!(decoded.instructions.len(), 41);
     let mut offset = 0;
     for (i, length) in decoded.instructions.iter().zip(lengths) {
         // Every wire layout must also convert to its specialized instruction.
@@ -402,7 +402,10 @@ fn enum_values_follow_the_ginkgo_wire_format() {
     // Keep literal bytes in these fixtures to verify the protocol independently of the enums.
     assert_eq!(Opcode::from_repr(0x01), Some(Opcode::Add));
     assert_eq!(Opcode::from_repr(0x28), Some(Opcode::StoreField));
-    assert_eq!(Opcode::from_repr(0x29), None);
+    assert_eq!(Opcode::from_repr(0x29), Some(Opcode::LoadArray));
+    assert_eq!(Opcode::from_repr(0x2a), Some(Opcode::StoreArray));
+    assert_eq!(Opcode::LoadArray.mnemonic(), "ld_arr");
+    assert_eq!(Opcode::StoreArray.mnemonic(), "st_arr");
     assert_eq!(Opcode::from_repr(0xff), None);
     assert_eq!(Opcode::Load.mnemonic(), "ld");
     assert_eq!(Opcode::from_repr(0x1d), None);

@@ -108,6 +108,8 @@ fn flag_names(opcode: Opcode, flags: u8) -> Vec<&'static str> {
         Load => &["load_ref", "usage_hint"],
         InitializeObject => &["usage_hint"],
         Copy | Clone | LoadReference | LoadField | StoreField => &["last_use_src", "usage_hint"],
+        LoadArray => &["last_use_array", "last_use_index", "usage_hint"],
+        StoreArray => &["last_use_src", "last_use_array", "last_use_index"],
         NoOperation | Label | UnconditionalJump | PrepareFunctionCall => &[],
     };
     names

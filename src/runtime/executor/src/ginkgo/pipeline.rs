@@ -909,6 +909,49 @@ pub fn exec_func(
                 let value = iregs.get(&x.src).expect("No register found").clone();
                 cell.swap(&value);
             }
+            InstructionType::LoadArray(x) => {
+                let array_value = get_ireg_value!(x.array);
+                let index_value = get_ireg_value!(x.index);
+                let DataValueType::Array(values) = array_value.value else {
+                    return Err("ld_arr source is not an array".to_string());
+                };
+                let DataValueType::Integer(index) = index_value.value else {
+                    return Err("ld_arr index is not an integer".to_string());
+                };
+                let index =
+                    usize::try_from(index).map_err(|_| "ld_arr index is negative".to_string())?;
+                let value = values
+                    .borrow()
+                    .get(index)
+                    .cloned()
+                    .ok_or_else(|| "ld_arr index is out of bounds".to_string())?;
+                iregs.insert(x.dest, value);
+            }
+            InstructionType::StoreArray(x) => {
+                let src = iregs
+                    .get(&x.src)
+                    .cloned()
+                    .ok_or_else(|| format!("No register found for id {}", x.src))?;
+                let array_value = iregs
+                    .get(&x.array)
+                    .cloned()
+                    .ok_or_else(|| format!("No register found for id {}", x.array))?;
+                let index_value = get_ireg_value!(x.index);
+                let mut array_value = array_value.borrow_mut();
+                let DataValueType::Array(values) = &mut array_value.value else {
+                    return Err("st_arr target is not an array".to_string());
+                };
+                let DataValueType::Integer(index) = index_value.value else {
+                    return Err("st_arr index is not an integer".to_string());
+                };
+                let index =
+                    usize::try_from(index).map_err(|_| "st_arr index is negative".to_string())?;
+                let mut values = values.borrow_mut();
+                let slot = values
+                    .get_mut(index)
+                    .ok_or_else(|| "st_arr index is out of bounds".to_string())?;
+                *slot = src;
+            }
         }
 
         current_instruction_index += 1;
@@ -959,9 +1002,16 @@ fn decode_constant_value(type_id: u32, raw_value: &[u8]) -> Result<DataValueType
 
 #[cfg(test)]
 mod tests {
-    use super::decode_constant_value;
-    use arc_shared::ginkgo::BuiltinType;
-    use arc_shared::models::execution::data::DataValueType;
+    use super::{decode_constant_value, exec_func};
+    use arc_shared::ginkgo::{
+        BuiltinType, Declaration, Function, Instruction, Opcode, Operand, Package,
+        PackageDescriptor, PackageType,
+    };
+    use arc_shared::models::encodings::data_type_enc::{DataTypeEncoding, Mutability};
+    use arc_shared::models::execution::data::{DataValue, DataValueType};
+    use std::cell::RefCell;
+    use std::collections::BTreeMap;
+    use std::rc::Rc;
 
     #[test]
     fn decodes_ginkgo_primitive_constants() {
@@ -1005,5 +1055,144 @@ mod tests {
         assert!(decode_constant_value(BuiltinType::Boolean as u32, &[2]).is_err());
         assert!(decode_constant_value(BuiltinType::String as u32, &[0xff]).is_err());
         assert!(decode_constant_value(BuiltinType::Char as u32, &u32::MAX.to_le_bytes()).is_err());
+    }
+
+    #[test]
+    fn array_load_and_store_access_elements_and_report_invalid_indices() {
+        let code = vec![
+            instruction(
+                0,
+                Opcode::LoadArray,
+                vec![
+                    Operand::Register(0),
+                    Operand::Register(1),
+                    Operand::Register(2),
+                ],
+                0,
+            ),
+            instruction(
+                8,
+                Opcode::StoreArray,
+                vec![
+                    Operand::Register(3),
+                    Operand::Register(0),
+                    Operand::Register(1),
+                ],
+                0,
+            ),
+            instruction(16, Opcode::ReturnWithoutValue, vec![], 0),
+        ];
+        let function = Function {
+            code_offset: 0,
+            code_length: 18,
+            return_declaration: Declaration {
+                dimension: 0,
+                mutable: false,
+                type_id: 0,
+                allow_none: false,
+            },
+            parameters: vec![],
+            annotation_ids: vec![],
+            generic_type_ids: vec![],
+            register_count: 4,
+            constant_pool: 0,
+        };
+        let package = Package {
+            descriptor: PackageDescriptor {
+                package_type: PackageType::Executable,
+                name: "test".into(),
+                version: 1,
+                entrypoint_function_id: 1,
+                data_alignment_length: 0,
+                root_function_table_entry_position: 0,
+                root_constant_table_entry_position: 0,
+                root_group_table_entry_position: 0,
+                region_table_entry_position: 0,
+            },
+            symbols: BTreeMap::new(),
+            constant_pools: vec![BTreeMap::new()],
+            instructions: code,
+        };
+        let int_type = DataTypeEncoding {
+            type_id: 2,
+            dimension: 0,
+            mutability: Mutability::Mutable,
+        };
+        let array = Rc::new(RefCell::new(DataValue {
+            data_type: DataTypeEncoding {
+                type_id: 2,
+                dimension: 1,
+                mutability: Mutability::Mutable,
+            },
+            value: DataValueType::Array(Rc::new(RefCell::new(vec![Rc::new(RefCell::new(
+                DataValue {
+                    data_type: int_type,
+                    value: DataValueType::Integer(10),
+                },
+            ))]))),
+        }));
+        let mut registers = BTreeMap::from([
+            (0, array.clone()),
+            (
+                1,
+                Rc::new(RefCell::new(DataValue {
+                    data_type: int_type,
+                    value: DataValueType::Integer(0),
+                })),
+            ),
+            (
+                3,
+                Rc::new(RefCell::new(DataValue {
+                    data_type: int_type,
+                    value: DataValueType::Integer(42),
+                })),
+            ),
+        ]);
+
+        exec_func(&package, &function, 1, &mut registers).unwrap();
+        assert!(matches!(
+            registers.get(&2).unwrap().borrow().value,
+            DataValueType::Integer(10)
+        ));
+        let array = array.borrow();
+        let DataValueType::Array(values) = &array.value else {
+            panic!("array register changed type")
+        };
+        assert!(matches!(
+            values.borrow()[0].borrow().value,
+            DataValueType::Integer(42)
+        ));
+
+        for (index, expected_error) in [
+            (-1, "ld_arr index is negative"),
+            (1, "ld_arr index is out of bounds"),
+        ] {
+            registers.insert(
+                1,
+                Rc::new(RefCell::new(DataValue {
+                    data_type: int_type,
+                    value: DataValueType::Integer(index),
+                })),
+            );
+            assert_eq!(
+                exec_func(&package, &function, 1, &mut registers).unwrap_err(),
+                expected_error
+            );
+        }
+    }
+
+    fn instruction(
+        offset: usize,
+        opcode: Opcode,
+        operands: Vec<Operand>,
+        flags: u8,
+    ) -> Instruction {
+        Instruction {
+            offset,
+            opcode,
+            operands,
+            flags: Some(flags),
+            raw: vec![],
+        }
     }
 }

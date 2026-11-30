@@ -40,6 +40,11 @@ pub(super) fn decode(reader: &mut Reader<'_>) -> Result<Instruction, String> {
             Register(reader.u16()?),
             Symbol(reader.u32()?),
         ],
+        LoadArray | StoreArray => vec![
+            Register(reader.u16()?),
+            Register(reader.u16()?),
+            Register(reader.u16()?),
+        ],
     };
     let flags = if matches!(
         opcode,

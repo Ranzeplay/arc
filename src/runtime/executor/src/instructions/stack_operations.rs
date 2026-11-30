@@ -78,7 +78,7 @@ pub fn load_stack(
             };
             let stack_top_array_value = stack_top_array_value.borrow();
             let array_element = match &stack_top_array_value.value {
-                DataValueType::Array(a) => Rc::clone(&a[index]),
+                DataValueType::Array(a) => Rc::clone(&a.borrow()[index]),
                 DataValueType::String(s) => {
                     Rc::new(RefCell::new(DataValue::from(s.chars().nth(index).unwrap())))
                 }

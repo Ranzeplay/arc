@@ -139,14 +139,14 @@ fn put_cmdline_fn_args(
                     dimension: 1,
                     mutability: Mutability::Mutable,
                 },
-                value: DataValueType::Array(
+                value: DataValueType::Array(Rc::new(RefCell::new(
                     exec_context
                         .borrow()
                         .launch_args
                         .iter()
                         .map(|arg| Rc::new(RefCell::new(DataValue::from(arg.clone()))))
                         .collect(),
-                ),
+                ))),
             })),
         })));
 }

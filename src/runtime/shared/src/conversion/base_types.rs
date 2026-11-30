@@ -77,7 +77,7 @@ impl TryInto<Vec<Rc<RefCell<DataValue>>>> for DataValue {
 
     fn try_into(self) -> Result<Vec<Rc<RefCell<DataValue>>>, Self::Error> {
         match self.value {
-            DataValueType::Array(a) => Ok(a.clone()),
+            DataValueType::Array(a) => Ok(a.borrow().clone()),
             _ => Err("Expected array".to_string()),
         }
     }

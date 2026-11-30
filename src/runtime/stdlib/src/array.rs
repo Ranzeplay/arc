@@ -21,7 +21,7 @@ impl ArcStdArray {
             mutability: Mutability::Mutable,
         };
 
-        let value = DataValueType::Array(vec![]);
+        let value = DataValueType::Array(Rc::new(RefCell::new(vec![])));
 
         let data = DataValue { data_type, value };
 
@@ -44,7 +44,7 @@ impl ArcStdArray {
                 DataValueType::Integer(_) => {
                     let integer_value = { Rc::new(RefCell::new(value.borrow().clone())) };
 
-                    arr.push(integer_value);
+                    arr.borrow_mut().push(integer_value);
                 }
                 _ => return Err("Expected integer".to_string()),
             },
@@ -67,7 +67,7 @@ impl ArcStdArray {
             DataValueType::Array(array) => match &index.borrow().value {
                 DataValueType::Integer(i) => {
                     let i = *i as usize;
-                    array.remove(i);
+                    array.borrow_mut().remove(i);
                 }
                 _ => return Err("Expected integer".to_string()),
             },
@@ -87,7 +87,7 @@ impl ArcStdArray {
 
         match &array.value {
             DataValueType::Array(array) => {
-                let size = array.len();
+                let size = array.borrow().len();
 
                 Ok(FunctionExecutionResult::Success(Some(Rc::new(
                     RefCell::new(DataValue::from(size as i64)),
@@ -110,7 +110,7 @@ impl ArcStdArray {
             DataValueType::Array(array) => match &capacity.borrow().value {
                 DataValueType::Integer(i) => {
                     let i = *i as usize;
-                    array.resize(
+                    array.borrow_mut().resize(
                         i,
                         Rc::new(RefCell::new(DataValue {
                             data_type: DataTypeEncoding {
@@ -148,7 +148,7 @@ impl ArcStdArray {
                     mutability: Mutability::Mutable,
                 };
 
-                let value = DataValueType::Array(Vec::with_capacity(i));
+                let value = DataValueType::Array(Rc::new(RefCell::new(Vec::with_capacity(i))));
 
                 let data = DataValue { data_type, value };
 

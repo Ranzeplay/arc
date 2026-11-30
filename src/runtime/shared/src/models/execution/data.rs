@@ -44,14 +44,14 @@ pub enum DataValueType {
     Any,
     None,
     Complex(ComplexDataValue),
-    Array(Vec<Rc<RefCell<DataValue>>>),
+    Array(Rc<RefCell<Vec<Rc<RefCell<DataValue>>>>>),
     Symbol(Rc<SymbolDescriptor>),
 }
 
 impl DataValueType {
     pub fn init(data_type_encoding: Rc<DataTypeEncoding>, package: &Package) -> DataValueType {
         if data_type_encoding.dimension > 0 {
-            DataValueType::Array(Vec::new())
+            DataValueType::Array(Rc::new(RefCell::new(Vec::new())))
         } else {
             if data_type_encoding.type_id <= 8 {
                 DataValueType::None

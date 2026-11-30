@@ -30,7 +30,7 @@ impl ArcStdArray {
         };
         let mut array = array.borrow_mut();
         match &mut array.value {
-            DataValueType::Array(values) => values.push(value),
+            DataValueType::Array(values) => values.borrow_mut().push(value),
             _ => return Err("Expected array".to_string()),
         }
         Ok(None)
@@ -46,6 +46,7 @@ impl ArcStdArray {
             DataValueType::Array(values) => {
                 let index =
                     usize::try_from(index).map_err(|_| "Index is out of bounds".to_string())?;
+                let mut values = values.borrow_mut();
                 if index >= values.len() {
                     return Err("Index is out of bounds".to_string());
                 }
@@ -63,7 +64,7 @@ impl ArcStdArray {
         let array = array.borrow();
         match &array.value {
             DataValueType::Array(values) => Ok(Some(Rc::new(RefCell::new(DataValue::from(
-                values.len() as i64,
+                values.borrow().len() as i64,
             ))))),
             _ => Err("Expected array".to_string()),
         }
@@ -77,7 +78,7 @@ impl ArcStdArray {
         let size = usize::try_from(size).map_err(|_| "Expected non-negative size".to_string())?;
         let mut array = array.borrow_mut();
         match &mut array.value {
-            DataValueType::Array(values) => values.resize(size, Self::none_value()),
+            DataValueType::Array(values) => values.borrow_mut().resize(size, Self::none_value()),
             _ => return Err("Expected array".to_string()),
         }
         Ok(None)
@@ -106,7 +107,7 @@ impl ArcStdArray {
                 dimension: 1,
                 mutability: Mutability::Mutable,
             },
-            value: DataValueType::Array(values),
+            value: DataValueType::Array(Rc::new(RefCell::new(values))),
         }))
     }
 

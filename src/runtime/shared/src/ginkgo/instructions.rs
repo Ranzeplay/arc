@@ -226,6 +226,10 @@ instructions! {
         flags Some { last_use_src: 0, usage_hint: 1 };
     StoreFieldInstruction: StoreField { src: u16 => Register, dest: u16 => Register, field_id: u32 => Symbol }
         flags Some { last_use_src: 0, usage_hint: 1 };
+    LoadArrayInstruction: LoadArray { array: u16 => Register, index: u16 => Register, dest: u16 => Register }
+        flags Some { last_use_array: 0, last_use_index: 1, usage_hint: 2 };
+    StoreArrayInstruction: StoreArray { src: u16 => Register, array: u16 => Register, index: u16 => Register }
+        flags Some { last_use_src: 0, last_use_array: 1, last_use_index: 2 };
 }
 
 #[cfg(test)]

@@ -40,6 +40,8 @@ pub enum Opcode {
     LogicalNot = 0x26,
     LoadField = 0x27,
     StoreField = 0x28,
+    LoadArray = 0x29,
+    StoreArray = 0x2a,
 }
 
 impl Opcode {
@@ -84,6 +86,8 @@ impl Opcode {
             Self::LogicalNot => "lognot",
             Self::LoadField => "ld_field",
             Self::StoreField => "st_field",
+            Self::LoadArray => "ld_arr",
+            Self::StoreArray => "st_arr",
         }
     }
 }
