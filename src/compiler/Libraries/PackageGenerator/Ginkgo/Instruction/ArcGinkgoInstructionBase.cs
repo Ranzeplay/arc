@@ -129,7 +129,7 @@ public closed class ArcGinkgoInstructionBase : ArcPrimitiveInstructionBase
                 default: throw new ArgumentOutOfRangeException(nameof(target));
             }
             result.RelocationTargets.Add(copy);
-            return new byte[sizeof(long)];
+            return new byte[sizeof(short)];
         }
     }
 }

@@ -56,7 +56,7 @@ public class GinkgoEncoding
             new ArcDataLoadArrayInstruction(),
             new ArcDataStoreArrayInstruction(),
         ];
-        int[] widths = [1, 8, 8, 8, 8, 8, 6, 8, 8, 8, 8, 8, 8, 6, 8, 8, 8, 8, 8, 8, 1, 9, 12, 5, 4, 4, 4, 2, 8, 6, 6, 6, 10, 8, 8, 8, 6, 10, 10, 8, 8];
+        int[] widths = [1, 8, 8, 8, 8, 8, 6, 8, 8, 8, 8, 8, 8, 6, 8, 8, 8, 8, 8, 8, 1, 3, 6, 5, 4, 4, 4, 2, 8, 6, 6, 6, 10, 8, 8, 8, 6, 10, 10, 8, 8];
         for (var opcode = 0; opcode < instructions.Length; opcode++)
         {
             var bytes = instructions[opcode].Encode().GeneratedData;
@@ -133,8 +133,8 @@ public class GinkgoEncoding
         {
             Assert.That(first.DiscardResult, Is.False);
             Assert.That(first.GeneratedData, Is.EqualTo(second.GeneratedData));
-            Assert.That(BinaryPrimitives.ReadInt64LittleEndian(first.GeneratedData.ToArray().AsSpan(1)), Is.EqualTo(9));
-            Assert.That(BinaryPrimitives.ReadInt64LittleEndian(first.GeneratedData.ToArray().AsSpan(11)), Is.EqualTo(9));
+            Assert.That(BinaryPrimitives.ReadInt16LittleEndian(first.GeneratedData.ToArray().AsSpan(1)), Is.Zero);
+            Assert.That(BinaryPrimitives.ReadInt16LittleEndian(first.GeneratedData.ToArray().AsSpan(5)), Is.EqualTo(-2));
             Assert.That(target.Location, Is.Zero);
         });
     }
@@ -164,6 +164,27 @@ public class GinkgoEncoding
         var invalidResult = ArcGinkgoAssembler.Assemble(invalid);
         Assert.That(invalidResult.DiscardResult, Is.True);
         Assert.That(invalidResult.GeneratedData, Is.Empty);
+    }
+
+    [Test]
+    public void JumpDisplacementsMustFitSignedSixteenBitInstructionCounts()
+    {
+        var label = ArcRelocationLabel.Create();
+        var instructions = new List<ArcGinkgoInstructionBase>
+        {
+            new ArcControlFlowUnconditionalJumpInstruction { Target = ArcRelocationTarget.ForLabel(label) }
+        };
+        instructions.AddRange(Enumerable.Range(0, short.MaxValue + 1)
+            .Select(_ => (ArcGinkgoInstructionBase)new ArcNoOperationInstruction()));
+        instructions.Add(new ArcControlFlowLabelInstruction { Label = label });
+
+        var result = ArcGinkgoAssembler.Assemble(new ArcGinkgoInstructionGenerationResult
+        {
+            Instructions = instructions
+        });
+
+        Assert.That(result.DiscardResult, Is.True);
+        Assert.That(result.GeneratedData, Is.Empty);
     }
 
     [Test]

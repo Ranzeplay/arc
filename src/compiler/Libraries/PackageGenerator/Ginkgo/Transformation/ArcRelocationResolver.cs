@@ -20,6 +20,7 @@ public static class ArcRelocationResolver
         }
         var lookup = labels.ToDictionary(g => g.Key, g => g.Single().Location);
         var bytes = result.GeneratedData.ToArray();
+        var instructionStarts = boundaries.Order().ToArray();
         foreach (var target in result.RelocationTargets)
         {
             long destination;
@@ -37,8 +38,21 @@ public static class ArcRelocationResolver
                     destination = checked(target.TargetLocation + target.Parameter);
                     break;
                 case ArcRelocationTargetType.Relative:
-                    destination = checked(target.Location + sizeof(long) + target.Offset + target.Parameter);
+                {
+                    var relativeSourceStart = boundaries
+                        .Where(boundary => boundary < target.Location)
+                        .DefaultIfEmpty(-1)
+                        .Max();
+                    var relativeSourceIndex = Array.BinarySearch(instructionStarts, relativeSourceStart);
+                    var nextIndex = relativeSourceIndex + 1;
+                    if (relativeSourceIndex < 0 || nextIndex >= instructionStarts.Length)
+                    {
+                        Fail("Ginkgo relative relocation is outside its containing instruction");
+                        continue;
+                    }
+                    destination = checked(instructionStarts[nextIndex] + target.Offset + target.Parameter);
                     break;
+                }
                 default:
                     Fail("Ginkgo jumps require function-local addresses, not legacy symbols");
                     continue;
@@ -48,7 +62,22 @@ public static class ArcRelocationResolver
                 Fail("Ginkgo jump destination is not an instruction boundary in this function");
                 continue;
             }
-            BinaryPrimitives.WriteInt64LittleEndian(bytes.AsSpan(checked((int)target.Location), sizeof(long)), destination);
+            var sourceStart = instructionStarts.LastOrDefault(boundary => boundary < target.Location);
+            var sourceIndex = Array.BinarySearch(instructionStarts, sourceStart);
+            var destinationIndex = Array.BinarySearch(instructionStarts, destination);
+            if (sourceIndex < 0 || destinationIndex < 0)
+            {
+                Fail("Ginkgo jump destination is not an instruction boundary in this function");
+                continue;
+            }
+            var relativeInstructions = destinationIndex - sourceIndex - 1;
+            if (relativeInstructions is < short.MinValue or > short.MaxValue)
+            {
+                Fail("Ginkgo jump exceeds the signed 16-bit instruction range");
+                continue;
+            }
+            BinaryPrimitives.WriteInt16LittleEndian(bytes.AsSpan(checked((int)target.Location), sizeof(short)),
+                (short)relativeInstructions);
         }
         if (!result.DiscardResult)
         {
