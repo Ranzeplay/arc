@@ -78,6 +78,20 @@ pub fn exec_func(
         .binary_search_by_key(&func.code_offset, |instr| instr.offset)
         .expect("Function code offset not found in instructions");
 
+    let jump_target = |target: i64| {
+        let offset = usize::try_from(target)
+            .ok()
+            .filter(|offset| *offset < func.code_length)
+            .and_then(|offset| func.code_offset.checked_add(offset))
+            .ok_or_else(|| format!("Invalid jump target {target} in function {func_id}"))?;
+        package
+            .instructions
+            .binary_search_by_key(&offset, |instr| instr.offset)
+            .map_err(|_| {
+                format!("Jump target {target} is not an instruction in function {func_id}")
+            })
+    };
+
     let mut current_instruction_index = entry_instruction_index;
 
     let mut fcp = FuncCallPrepProps::new(0);
@@ -688,21 +702,15 @@ pub fn exec_func(
             }
             InstructionType::Label(_) => {}
             InstructionType::UnconditionalJump(x) => {
-                current_instruction_index = package
-                    .instructions
-                    .binary_search_by_key(&x.target, |instr| instr.offset as i64)
-                    .expect("Jump target offset not found in instructions");
+                current_instruction_index = jump_target(x.target)?;
                 continue;
             }
             InstructionType::ConditionalJump(x) => {
                 let cond = get_ireg_value!(x.condition);
 
                 if let DataValueType::Bool(b) = cond.value {
-                    if (x.condition_true && b) || (x.condition_true && !b) {
-                        current_instruction_index = package
-                            .instructions
-                            .binary_search_by_key(&x.target, |instr| instr.offset as i64)
-                            .expect("Jump target offset not found in instructions");
+                    if (x.condition_true && b) || (x.condition_false && !b) {
+                        current_instruction_index = jump_target(x.target)?;
                         continue;
                     }
                 } else {
@@ -1064,6 +1072,76 @@ mod tests {
         assert!(decode_constant_value(BuiltinType::Boolean as u32, &[2]).is_err());
         assert!(decode_constant_value(BuiltinType::String as u32, &[0xff]).is_err());
         assert!(decode_constant_value(BuiltinType::Char as u32, &u32::MAX.to_le_bytes()).is_err());
+    }
+
+    #[test]
+    fn jumps_use_function_local_offsets_and_the_selected_boolean_condition() {
+        let function = Function {
+            code_offset: 100,
+            code_length: 27,
+            return_declaration: Declaration {
+                dimension: 0,
+                mutable: false,
+                type_id: BuiltinType::Boolean as u32,
+                allow_none: false,
+            },
+            parameters: vec![],
+            annotation_ids: vec![],
+            generic_type_ids: vec![],
+            register_count: 1,
+            constant_pool: 0,
+        };
+        let mut package = Package {
+            descriptor: PackageDescriptor {
+                package_type: PackageType::Executable,
+                name: "test".into(),
+                version: 1,
+                entrypoint_function_id: 1,
+                data_alignment_length: 0,
+                root_function_table_entry_position: 0,
+                root_constant_table_entry_position: 0,
+                root_group_table_entry_position: 0,
+                region_table_entry_position: 0,
+            },
+            symbols: BTreeMap::new(),
+            constant_pools: vec![],
+            instructions: vec![
+                instruction(
+                    100,
+                    Opcode::ConditionalJump,
+                    vec![Operand::Register(0), Operand::Address(14)],
+                    0,
+                ),
+                instruction(112, Opcode::ReturnWithoutValue, vec![], 0),
+                Instruction {
+                    offset: 114,
+                    opcode: Opcode::UnconditionalJump,
+                    operands: vec![Operand::Address(23)],
+                    flags: None,
+                    raw: vec![],
+                },
+                instruction(123, Opcode::ReturnWithValue, vec![Operand::Register(0)], 1),
+            ],
+        };
+
+        for (flags, branch_value) in [(1, true), (2, false)] {
+            package.instructions[0].flags = Some(flags);
+            for value in [false, true] {
+                let mut registers = BTreeMap::from([(
+                    0,
+                    Rc::new(RefCell::new(DataValue {
+                        data_type: DataTypeEncoding {
+                            type_id: BuiltinType::Boolean as usize,
+                            dimension: 0,
+                            mutability: Mutability::Immutable,
+                        },
+                        value: DataValueType::Bool(value),
+                    })),
+                )]);
+                let result = exec_func(&package, &function, 1, &mut registers).unwrap();
+                assert_eq!(result.is_some(), value == branch_value);
+            }
+        }
     }
 
     #[test]
