@@ -9,8 +9,7 @@ namespace Program {
 		i = 0;
 		while (i < 32)
 		{
-			const value: int;
-			value = fib(i);
+			const value: int = fib(i);
 			call PrintInteger(value);
 			call PrintString("\n");
 			i = i + 1;

@@ -7,8 +7,7 @@ namespace Program
 	@Entrypoint
 	public func main(var args: string[]): int
 	{
-		const count: int;
-		count = ReadInteger();
+		const count: int = ReadInteger();
 
 		var array: int[];
 		array = CreateIntArray();

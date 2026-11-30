@@ -4,7 +4,7 @@ link Arc::Std::Compilation;
 namespace Program
 {
     public group G<T> {
-        private field const predicate: func;
+        private field var predicate: func;
 
         public constructor(var self: G, const p: func): G
         {
