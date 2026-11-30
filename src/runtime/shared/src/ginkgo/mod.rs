@@ -137,7 +137,7 @@ pub enum Operand {
     Register(u16),
     Symbol(u32),
     Constant(u32),
-    Address(i64),
+    Address(i16),
     Dimension(u16),
 }
 

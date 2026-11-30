@@ -196,8 +196,8 @@ instructions! {
     GreaterThanOrEqualInstruction: GreaterThanOrEqual { src_l: u16 => Register, src_r: u16 => Register, dest: u16 => Register }
         flags Some { last_use_src_l: 0, last_use_src_r: 1, use_dest_next: 2, cmp_ref: 3 };
     LabelInstruction: Label {} flags None {};
-    UnconditionalJumpInstruction: UnconditionalJump { target: i64 => Address } flags None {};
-    ConditionalJumpInstruction: ConditionalJump { condition: u16 => Register, target: i64 => Address }
+    UnconditionalJumpInstruction: UnconditionalJump { target: i16 => Address } flags None {};
+    ConditionalJumpInstruction: ConditionalJump { condition: u16 => Register, target: i16 => Address }
         flags Some { condition_true: 0, condition_false: 1, condition_not_none: 2, condition_none: 3, last_use_condition: 4 };
     PrepareFunctionCallInstruction: PrepareFunctionCall { function_id: u32 => Symbol } flags None {};
     ArgumentInstruction: Argument { src: u16 => Register } flags Some { last_use_src: 0 };
@@ -274,11 +274,11 @@ mod tests {
 
         let jump = UnconditionalJumpInstruction::try_from(&raw(
             Opcode::UnconditionalJump,
-            vec![Operand::Address(i64::MIN)],
+            vec![Operand::Address(i16::MIN)],
             None,
         ))
         .unwrap();
-        assert_eq!(jump.target, i64::MIN);
+        assert_eq!(jump.target, i16::MIN);
 
         let object = InitializeObjectInstruction::try_from(&raw(
             Opcode::InitializeObject,

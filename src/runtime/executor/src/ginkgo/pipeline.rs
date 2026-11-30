@@ -78,11 +78,11 @@ pub fn exec_func(
         .binary_search_by_key(&func.code_offset, |instr| instr.offset)
         .expect("Function code offset not found in instructions");
 
-    let jump_target = |instruction_index: usize, displacement: i64| {
+    let jump_target = |instruction_index: usize, displacement: i16| {
         i64::try_from(instruction_index)
             .ok()
             .and_then(|index| index.checked_add(1))
-            .and_then(|index| index.checked_add(displacement))
+            .and_then(|index| index.checked_add(i64::from(displacement)))
             .and_then(|target| usize::try_from(target).ok())
             .and_then(|target_index| {
                 package

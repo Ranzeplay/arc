@@ -256,7 +256,7 @@ fn validate_functions(package: &Package, code_length: usize) -> Result<(), Strin
                     let target = instruction_index
                         .and_then(|index| i64::try_from(index).ok())
                         .and_then(|index| index.checked_add(1))
-                        .and_then(|index| index.checked_add(*target))
+                        .and_then(|index| index.checked_add(i64::from(*target)))
                         .and_then(|index| usize::try_from(index).ok())
                         .and_then(|index| package.instructions.get(index))
                         .map(|instruction| instruction.offset);
