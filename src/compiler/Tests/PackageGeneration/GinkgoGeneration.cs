@@ -39,6 +39,26 @@ public class GinkgoGeneration
     }
 
     [Test]
+    public void DerivedGroupsCanReadAndWriteInheritedFields()
+    {
+        var (units, logs) = GenerateSource("""
+            namespace Test {
+                public group Base { public field var value: int; }
+                public group Derived : Base {}
+                public func read(const item: Derived): int { return item.value; }
+                public func write(var item: Derived, const value: int): none { item.value = value; }
+            }
+            """);
+
+        Assert.That(logs.Where(log => log.Level >= LogLevel.Error), Is.Empty);
+        var functions = units.Single().ScopeTree.GetNodes<ArcScopeTreeFunctionNodeBase>();
+        Assert.That(functions.Single(function => function.Name == "read").GenerationResult.GeneratedData,
+            Does.Contain((byte)0x27));
+        Assert.That(functions.Single(function => function.Name == "write").GenerationResult.GeneratedData,
+            Does.Contain((byte)0x28));
+    }
+
+    [Test]
     public void MemberAndExplicitReceiverCallsHaveIdenticalLowering()
     {
         var (units, logs) = GenerateSource("""

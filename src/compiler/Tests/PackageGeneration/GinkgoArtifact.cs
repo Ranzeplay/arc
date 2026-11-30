@@ -96,6 +96,30 @@ public class GinkgoArtifact
     }
 
     [Test]
+    public void DuplicateFunctionsAcrossCompilationUnitsReportAnError()
+    {
+        var artifact = Generate(ArcPackageType.Library,
+            "namespace Program { public func main(var args: string[]): int { return 0; } }",
+            "namespace Program { public func main(var args: string[]): int { return 1; } }");
+
+        Assert.That(artifact.DiscardResult, Is.True);
+        Assert.That(artifact.Logs.Select(log => log.FormattedMessage),
+            Has.Some.Contains("Duplicate function declaration 'main'"));
+    }
+
+    [Test]
+    public void ParentAndChildNamespacesKeepBothFunctions()
+    {
+        var artifact = Generate(ArcPackageType.Library,
+            "namespace Program { public func first(): int { return [Program::Child].second(); } }",
+            "namespace Program::Child { public func second(): int { return 42; } }");
+
+        Assert.That(artifact.DiscardResult, Is.False,
+            string.Join(Environment.NewLine, artifact.Logs.Select(log => log.FormattedMessage)));
+        Assert.That(ReadPackage(artifact.GeneratedData).Functions, Has.Count.EqualTo(2));
+    }
+
+    [Test]
     public void ErrorsPreventArtifactEmission()
     {
         var invalid = Generate(ArcPackageType.Library,

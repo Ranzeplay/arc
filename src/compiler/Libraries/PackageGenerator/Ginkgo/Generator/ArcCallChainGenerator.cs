@@ -248,7 +248,7 @@ public static class ArcCallChainGenerator
                 var groupNode = typeNode.ComplexTypeGroup!;
                 
                 // Find target field
-                var field = groupNode.Fields.FirstOrDefault(f => f.IdentifierName == ident.Name);
+                var field = ArcGinkgoGroupLookup.FindField(ctx, groupNode, ident.Name);
                 if (field is null)
                 {
                     return ArcGinkgoInstructionGenerationResult.WithLog(LogLevel.Error, 0,

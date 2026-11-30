@@ -56,8 +56,9 @@ public static class ArcAssignmentGenerator
             if (termIndex > 0)
             {
                 var type = ArcDataTypeHelper.GetDataTypeNode(ctx, assignmentTarget.Instance.Type.ResolvedType);
-                var field = type?.ComplexTypeGroup?.Fields.FirstOrDefault(f =>
-                    term.Value is ArcFlexibleIdentifier identifier && f.IdentifierName == identifier.Name);
+                var field = type?.ComplexTypeGroup is { } group && term.Value is ArcFlexibleIdentifier identifier
+                    ? ArcGinkgoGroupLookup.FindField(ctx, group, identifier.Name)
+                    : null;
                 if (field is null)
                     return Error(ctx, "Unknown field in assignment target", syntax.Expression);
 

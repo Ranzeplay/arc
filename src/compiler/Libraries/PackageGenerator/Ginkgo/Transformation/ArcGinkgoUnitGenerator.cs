@@ -4,6 +4,7 @@ using Arc.Compiler.PackageGenerator.Ginkgo.Scope;
 using Arc.Compiler.PackageGenerator.Models.Intermediate;
 using Arc.Compiler.PackageGenerator.Models.Logging;
 using Arc.Compiler.SyntaxAnalyzer.Models.Blocks;
+using Microsoft.Extensions.Logging;
 using Legacy = Arc.Compiler.PackageGenerator.Models.Scope;
 
 namespace Arc.Compiler.PackageGenerator.Ginkgo.Transformation;
@@ -22,7 +23,7 @@ public static class ArcGinkgoUnitGenerator
             .GenerateUnitStructure(inputs, descriptor);
         var logs = diagnostics.ToList();
         var contexts = new List<ArcGinkgoUnitGenerationContext>();
-        if (logs.Any(l => l.Level is Microsoft.Extensions.Logging.LogLevel.Error or Microsoft.Extensions.Logging.LogLevel.Critical))
+        if (logs.Any(l => l.Level >= LogLevel.Error))
             return (contexts, logs);
         var definitions = new Dictionary<uint, (ArcGinkgoUnitGenerationContext Context,
             Legacy.ArcScopeTreeFunctionNodeBase Source, ArcScopeTreeFunctionNodeBase Target)>();
@@ -31,17 +32,16 @@ public static class ArcGinkgoUnitGenerator
         {
             var context = ArcGinkgoScopeAdapter.CreateContext(structure);
             contexts.Add(context);
-            var functions = context.ScopeTree.GetNodes<ArcScopeTreeFunctionNodeBase>();
-            foreach (var source in structure.ScopeTree.GetNodes<Legacy.ArcScopeTreeFunctionNodeBase>())
+            foreach (var (source, target) in BindFunctions(structure, context, logs))
             {
-                var syntax = GetSyntax(source);
-                if (syntax is null) continue;
-                var target = functions.Single(f => ReferenceEquals(syntax, GetSyntax(f)));
                 definitions.Add(target.Id, (context, source, target));
                 if (deferredUnits?.Contains(structure.CompilationUnit) != true)
                     pending.Enqueue(target.Id);
             }
         }
+        if (logs.Any(l => l.Level >= LogLevel.Error))
+            return (contexts, logs);
+
         // Keep all declarations visible, but lower standard-library bodies only when called.
         var generated = new HashSet<uint>();
         while (pending.TryDequeue(out var id))
@@ -60,15 +60,32 @@ public static class ArcGinkgoUnitGenerator
     {
         var context = ArcGinkgoScopeAdapter.CreateContext(structure);
         var logs = new List<ArcCompilationLogBase>();
-        var functions = context.ScopeTree.GetNodes<ArcScopeTreeFunctionNodeBase>();
+        foreach (var (source, target) in BindFunctions(structure, context, logs))
+            logs.AddRange(GenerateFunction(context, source, target).Logs);
+        return (context, logs);
+    }
+
+    private static IEnumerable<(Legacy.ArcScopeTreeFunctionNodeBase Source, ArcScopeTreeFunctionNodeBase Target)>
+        BindFunctions(ArcCompilationUnitStructure structure, ArcGinkgoUnitGenerationContext context,
+            List<ArcCompilationLogBase> logs)
+    {
+        var functions = context.ScopeTree.GetNodes<ArcScopeTreeFunctionNodeBase>().ToLookup(f => f.Signature);
         foreach (var source in structure.ScopeTree.GetNodes<Legacy.ArcScopeTreeFunctionNodeBase>())
         {
             var syntax = GetSyntax(source);
             if (syntax is null) continue;
-            var target = functions.Single(f => ReferenceEquals(syntax, GetSyntax(f)));
-            logs.AddRange(GenerateFunction(context, source, target).Logs);
+            var candidates = functions[source.Signature];
+            var target = candidates.FirstOrDefault(f => ReferenceEquals(syntax, GetSyntax(f)));
+            if (target is null)
+            {
+                var message = candidates.Any()
+                    ? $"Duplicate function declaration '{source.Name}' in namespace '{structure.CompilationUnit.Namespace.Identifier}'"
+                    : $"Ginkgo scope is missing function declaration '{source.Name}'";
+                logs.Add(new ArcSourceUnlocatableLog(LogLevel.Error, 0, message, context.UnitName));
+                continue;
+            }
+            yield return (source, target);
         }
-        return (context, logs);
     }
 
     private static ArcGinkgoInstructionGenerationResult GenerateFunction(ArcGinkgoUnitGenerationContext context,
