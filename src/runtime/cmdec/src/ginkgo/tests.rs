@@ -68,7 +68,7 @@ fn package(
 #[test]
 fn all_opcodes_have_the_compiler_lengths() {
     let lengths = [
-        1, 8, 8, 8, 8, 8, 6, 8, 8, 8, 8, 8, 8, 6, 8, 8, 8, 8, 8, 8, 1, 9, 12, 5, 4, 4, 4, 2, 8, 6,
+        1, 8, 8, 8, 8, 8, 6, 8, 8, 8, 8, 8, 8, 6, 8, 8, 8, 8, 8, 8, 1, 3, 6, 5, 4, 4, 4, 2, 8, 6,
         6, 6, 10, 8, 8, 8, 6, 10, 10, 8, 8,
     ];
     let mut code = Vec::new();
@@ -368,15 +368,15 @@ fn compressed_envelope_validates_lengths_and_frame() {
 fn jumps_are_function_local_and_must_land_on_instruction_starts() {
     let code = [
         vec![0x1b, 0, 0x15],
-        0i64.to_le_bytes().to_vec(),
+        0i16.to_le_bytes().to_vec(),
         vec![0x1b, 0],
     ]
     .concat();
-    let symbols = [(10, 2, function(0, 2, 0)), (11, 2, function(2, 11, 0))];
+    let symbols = [(10, 2, function(0, 2, 0)), (11, 2, function(2, 5, 0))];
     assert!(decode(&package(&symbols, &[vec![]], &code)).is_ok());
-    for target in [-1i64, 1, 10, 11, i64::MAX] {
+    for target in [-2i16, 1, 10, 11, i16::MAX] {
         let mut invalid = code.clone();
-        invalid[3..11].copy_from_slice(&target.to_le_bytes());
+        invalid[3..5].copy_from_slice(&target.to_le_bytes());
         assert!(
             decode(&package(&symbols, &[vec![]], &invalid)).is_err(),
             "target {}",

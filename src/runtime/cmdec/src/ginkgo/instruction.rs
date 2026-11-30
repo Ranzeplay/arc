@@ -25,8 +25,8 @@ pub(super) fn decode(reader: &mut Reader<'_>) -> Result<Instruction, String> {
         Inverse | BitwiseNot | Copy | Clone | LoadReference | LogicalNot => {
             vec![Register(reader.u16()?), Register(reader.u16()?)]
         }
-        UnconditionalJump => vec![Address(reader.i64()?)],
-        ConditionalJump => vec![Register(reader.u16()?), Address(reader.i64()?)],
+        UnconditionalJump => vec![Address(i64::from(reader.i16()?))],
+        ConditionalJump => vec![Register(reader.u16()?), Address(i64::from(reader.i16()?))],
         PrepareFunctionCall => vec![Symbol(reader.u32()?)],
         Argument | Invoke | ReturnWithValue => vec![Register(reader.u16()?)],
         Load => vec![Constant(reader.u32()?), Register(reader.u16()?)],

@@ -78,17 +78,26 @@ pub fn exec_func(
         .binary_search_by_key(&func.code_offset, |instr| instr.offset)
         .expect("Function code offset not found in instructions");
 
-    let jump_target = |target: i64| {
-        let offset = usize::try_from(target)
+    let jump_target = |instruction_index: usize, displacement: i64| {
+        i64::try_from(instruction_index)
             .ok()
-            .filter(|offset| *offset < func.code_length)
-            .and_then(|offset| func.code_offset.checked_add(offset))
-            .ok_or_else(|| format!("Invalid jump target {target} in function {func_id}"))?;
-        package
-            .instructions
-            .binary_search_by_key(&offset, |instr| instr.offset)
-            .map_err(|_| {
-                format!("Jump target {target} is not an instruction in function {func_id}")
+            .and_then(|index| index.checked_add(1))
+            .and_then(|index| index.checked_add(displacement))
+            .and_then(|target| usize::try_from(target).ok())
+            .and_then(|target_index| {
+                package
+                    .instructions
+                    .get(target_index)
+                    .map(|target| (target_index, target))
+            })
+            .filter(|(_, target)| {
+                func.code_offset
+                    .checked_add(func.code_length)
+                    .is_some_and(|end| target.offset >= func.code_offset && target.offset < end)
+            })
+            .map(|(target_index, _)| target_index)
+            .ok_or_else(|| {
+                format!("Invalid jump displacement {displacement} in function {func_id}")
             })
     };
 
@@ -702,7 +711,7 @@ pub fn exec_func(
             }
             InstructionType::Label(_) => {}
             InstructionType::UnconditionalJump(x) => {
-                current_instruction_index = jump_target(x.target)?;
+                current_instruction_index = jump_target(current_instruction_index, x.target)?;
                 continue;
             }
             InstructionType::ConditionalJump(x) => {
@@ -710,7 +719,8 @@ pub fn exec_func(
 
                 if let DataValueType::Bool(b) = cond.value {
                     if (x.condition_true && b) || (x.condition_false && !b) {
-                        current_instruction_index = jump_target(x.target)?;
+                        current_instruction_index =
+                            jump_target(current_instruction_index, x.target)?;
                         continue;
                     }
                 } else {
@@ -1078,7 +1088,7 @@ mod tests {
     fn jumps_use_function_local_offsets_and_the_selected_boolean_condition() {
         let function = Function {
             code_offset: 100,
-            code_length: 27,
+            code_length: 15,
             return_declaration: Declaration {
                 dimension: 0,
                 mutable: false,
@@ -1109,18 +1119,18 @@ mod tests {
                 instruction(
                     100,
                     Opcode::ConditionalJump,
-                    vec![Operand::Register(0), Operand::Address(14)],
+                    vec![Operand::Register(0), Operand::Address(2)],
                     0,
                 ),
-                instruction(112, Opcode::ReturnWithoutValue, vec![], 0),
+                instruction(106, Opcode::ReturnWithoutValue, vec![], 0),
                 Instruction {
-                    offset: 114,
+                    offset: 108,
                     opcode: Opcode::UnconditionalJump,
-                    operands: vec![Operand::Address(23)],
+                    operands: vec![Operand::Address(0)],
                     flags: None,
-                    raw: vec![],
+                    raw: vec![0; 3],
                 },
-                instruction(123, Opcode::ReturnWithValue, vec![Operand::Register(0)], 1),
+                instruction(111, Opcode::ReturnWithValue, vec![Operand::Register(0)], 1),
             ],
         };
 
@@ -1279,7 +1289,14 @@ mod tests {
             opcode,
             operands,
             flags: Some(flags),
-            raw: vec![],
+            raw: vec![
+                0;
+                match opcode {
+                    Opcode::ConditionalJump => 6,
+                    Opcode::UnconditionalJump => 3,
+                    _ => 0,
+                }
+            ],
         }
     }
 }

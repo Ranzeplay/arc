@@ -249,10 +249,20 @@ fn validate_functions(package: &Package, code_length: usize) -> Result<(), Strin
                     }
                 }
                 if let Operand::Address(target) = operand {
-                    let target = usize::try_from(*target)
-                        .ok()
-                        .and_then(|t| function.code_offset.checked_add(t));
-                    if !target.is_some_and(|t| t < end && boundaries.contains(&t)) {
+                    let instruction_index = package
+                        .instructions
+                        .binary_search_by_key(&i.offset, |instruction| instruction.offset)
+                        .ok();
+                    let target = instruction_index
+                        .and_then(|index| i64::try_from(index).ok())
+                        .and_then(|index| index.checked_add(1))
+                        .and_then(|index| index.checked_add(*target))
+                        .and_then(|index| usize::try_from(index).ok())
+                        .and_then(|index| package.instructions.get(index))
+                        .map(|instruction| instruction.offset);
+                    if !target.is_some_and(|t| {
+                        t >= function.code_offset && t < end && boundaries.contains(&t)
+                    }) {
                         return Err(format!(
                             "Invalid jump target in function {} at {}",
                             id, i.offset

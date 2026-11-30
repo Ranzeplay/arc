@@ -44,7 +44,7 @@ pub(crate) fn print(package: &Package, opt: &CmdecOptions, source: Option<&Sourc
                     Operand::Register(id) => format!("r{}", id),
                     Operand::Symbol(id) => symbol_name(*id, source),
                     Operand::Constant(id) => format!("const[{}]", id),
-                    Operand::Address(value) => format!("local {:#x}", value),
+                    Operand::Address(value) => format!("relative {:+}", value),
                     Operand::Dimension(value) => format!("dim {}", value),
                 })
                 .collect::<Vec<_>>()
