@@ -2,6 +2,7 @@ use arc_shared::ginkgo::instructions::InstructionType;
 use arc_shared::ginkgo::{BuiltinType, Function, Package, PackageType, Symbol};
 use arc_shared::models::encodings::data_type_enc::{DataTypeEncoding, Mutability};
 use arc_shared::models::execution::data::{ComplexDataValue, DataValue, DataValueType};
+use arc_stdlib::ginkgo::function_by_id;
 use log::error;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
@@ -715,27 +716,35 @@ pub fn exec_func(
                 fcp.ireg_ids.push(x.src);
             }
             InstructionType::Invoke(x) => {
-                let func_symbol = package
-                    .symbols
-                    .get(&fcp.func_id)
-                    .expect("Function symbol not found");
-                if let Symbol::Function(func) = func_symbol {
-                    let mut arg_iregs = BTreeMap::new();
-                    for (i, &ireg_id) in fcp.ireg_ids.iter().enumerate() {
-                        let arg_value = iregs.get(&ireg_id).expect("No register found").clone();
-                        arg_iregs.insert(i as u16, arg_value);
+                let arguments = fcp
+                    .ireg_ids
+                    .iter()
+                    .map(|ireg_id| {
+                        iregs
+                            .get(ireg_id)
+                            .cloned()
+                            .ok_or_else(|| format!("No register found for id {ireg_id}"))
+                    })
+                    .collect::<Result<Vec<_>, _>>()?;
+
+                let result = match package.symbols.get(&fcp.func_id) {
+                    Some(Symbol::Function(func)) if func.code_length > 0 => {
+                        let mut arg_iregs = arguments
+                            .into_iter()
+                            .enumerate()
+                            .map(|(index, value)| (index as u16, value))
+                            .collect();
+                        exec_func(package, func, fcp.func_id, &mut arg_iregs)?
                     }
-                    match exec_func(package, func, fcp.func_id, &mut arg_iregs) {
-                        Ok(ret) => match ret {
-                            Some(ret_value) => {
-                                iregs.insert(x.dest, ret_value);
-                            }
-                            None => {}
-                        },
-                        Err(err) => return Err(err),
+                    Some(Symbol::Function(_)) | None => {
+                        let native = function_by_id(fcp.func_id)
+                            .ok_or_else(|| format!("Function 0x{:08x} not found", fcp.func_id))?;
+                        (native.invoke)(&arguments)?
                     }
-                } else {
-                    panic!("Symbol is not a function");
+                    Some(_) => return Err("Symbol is not a function".to_string()),
+                };
+                if let Some(ret_value) = result {
+                    iregs.insert(x.dest, ret_value);
                 }
             }
             InstructionType::ReturnWithValue(rv) => {
