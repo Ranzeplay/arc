@@ -74,23 +74,24 @@ Lengths include the opcode and all operands, in bytes.
 | `pcall` | 5 |
 | `inv`, `bitnot`, `lognot`, `copy`, `clone`, `ref` | 6 |
 | Binary arithmetic, shifts, binary logical, all comparisons, `ld` | 8 |
-| `jmp` | 9 |
+| `jmp` | 3 |
 | `init_obj`, `ld_field`, `st_field` | 10 |
 | `ld_arr`, `st_arr` | 8 |
-| `cjp` | 12 |
+| `cjp` | 6 |
 
 ## Jump relocation
 
-The assembler resolves labels and writes function-local byte addresses into
-jump operands. Destinations must be instruction starts in the same function;
+The assembler resolves labels and writes signed 16-bit instruction-count
+displacements into jump operands. The count is relative to the instruction
+after the jump. Destinations must be instruction starts in the same function;
 the end of a function and bytes inside operands are invalid destinations.
 Concatenating functions into an artifact does not change their jump addresses.
 
-An absolute relocation supplies a function-local address. A relative relocation
-is measured from immediately after the eight-byte address operand (before the
-flags byte in `cjp`). Labels identify the start of an emitted `lbl` instruction;
-label metadata itself adds no bytes. Missing or duplicate labels, invalid targets,
-and legacy symbol relocations cause assembly diagnostics and no usable code.
+An absolute relocation supplies a function-local byte address. A relative
+relocation is measured from the end of the instruction containing the operand.
+Labels identify the start of an emitted `lbl` instruction. Label metadata adds
+no bytes. Missing or duplicate labels, invalid targets, and legacy symbol
+relocations cause assembly diagnostics and no usable code.
 
 Control-flow generation uses the shared `ArcRelocationLabel` and
 `ArcRelocationTarget` models. `ArcRelocationLabel.Create()` creates a fresh label

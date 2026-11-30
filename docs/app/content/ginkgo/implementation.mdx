@@ -43,7 +43,9 @@ cargo run --manifest-path src/runtime/Cargo.toml -p arc_cli -- decode build.gink
 
 All 39 instructions are displayed with typed operands, flag bits, byte offsets,
 and raw bytes. Function headers identify the register count and constant pool;
-jump targets are function-local byte addresses. Symbols and constants retain
+jump operands are signed 16-bit instruction-count displacements from the next
+instruction and must land on an instruction start within the same function.
+Symbols and constants retain
 their numeric IDs, and each constant pool is displayed separately. Version 2
 uses 32-bit IDs and counts. The format is still under development and may change
 without a version bump.
