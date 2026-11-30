@@ -85,6 +85,8 @@ public closed class ArcGinkgoInstructionBase : ArcPrimitiveInstructionBase
             ArcDataInitObjectInstruction i => [.. LittleEndian(i.TypeId), .. LittleEndian(i.Dest), .. LittleEndian(i.Dimension), Flags(i.UsageHint)],
             ArcDataLoadFieldInstruction i => [.. LittleEndian(i.Src), .. LittleEndian(i.Dest), .. LittleEndian(i.FieldId), Flags(i.LastUseSrc, i.UsageHint)],
             ArcDataStoreFieldInstruction i => [.. LittleEndian(i.Src), .. LittleEndian(i.Dest), .. LittleEndian(i.FieldId), Flags(i.LastUseSrc, i.UsageHint)],
+            ArcDataLoadArrayInstruction i => [.. LittleEndian(i.Array), .. LittleEndian(i.Index), .. LittleEndian(i.Dest), Flags(i.LastUseArray, i.LastUseIndex, i.UsageHint)],
+            ArcDataStoreArrayInstruction i => [.. LittleEndian(i.Src), .. LittleEndian(i.Array), .. LittleEndian(i.Index), Flags(i.LastUseSrc, i.LastUseArray, i.LastUseIndex)],
             ArcControlFlowBindArgInstruction i => [.. LittleEndian(i.Src), Flags(i.LastUseSrc)],
             ArcControlFlowPrepareCallInstruction i => [.. LittleEndian(i.FunctionSymbolId)],
             ArcControlFlowReturnWithValueInstruction i => [.. LittleEndian(i.Src), Flags(i.ExpectReturnValue)],

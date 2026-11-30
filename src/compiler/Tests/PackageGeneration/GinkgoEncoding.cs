@@ -53,8 +53,10 @@ public class GinkgoEncoding
             new ArcLogicalNotInstruction(),
             new ArcDataLoadFieldInstruction(),
             new ArcDataStoreFieldInstruction(),
+            new ArcDataLoadArrayInstruction(),
+            new ArcDataStoreArrayInstruction(),
         ];
-        int[] widths = [1, 8, 8, 8, 8, 8, 6, 8, 8, 8, 8, 8, 8, 6, 8, 8, 8, 8, 8, 8, 1, 9, 12, 5, 4, 4, 4, 2, 8, 6, 6, 6, 10, 8, 8, 8, 6, 10, 10];
+        int[] widths = [1, 8, 8, 8, 8, 8, 6, 8, 8, 8, 8, 8, 8, 6, 8, 8, 8, 8, 8, 8, 1, 9, 12, 5, 4, 4, 4, 2, 8, 6, 6, 6, 10, 8, 8, 8, 6, 10, 10, 8, 8];
         for (var opcode = 0; opcode < instructions.Length; opcode++)
         {
             var bytes = instructions[opcode].Encode().GeneratedData;
@@ -98,6 +100,17 @@ public class GinkgoEncoding
         Assert.That(new ArcDataStoreFieldInstruction
             { Src = 1, Dest = 2, FieldId = 0x12345678, LastUseSrc = true }.Encode().GeneratedData,
             Is.EqualTo(new byte[] { 0x28, 1, 0, 2, 0, 0x78, 0x56, 0x34, 0x12, 1 }));
+    }
+
+    [Test]
+    public void ArrayInstructionsEncodeRegistersAndLastUseFlags()
+    {
+        Assert.That(new ArcDataLoadArrayInstruction
+            { Array = 1, Index = 2, Dest = 3, LastUseArray = true, UsageHint = true }.Encode().GeneratedData,
+            Is.EqualTo(new byte[] { 0x29, 1, 0, 2, 0, 3, 0, 5 }));
+        Assert.That(new ArcDataStoreArrayInstruction
+            { Src = 1, Array = 2, Index = 3, LastUseSrc = true, LastUseIndex = true }.Encode().GeneratedData,
+            Is.EqualTo(new byte[] { 0x2a, 1, 0, 2, 0, 3, 0, 5 }));
     }
 
     [Test]

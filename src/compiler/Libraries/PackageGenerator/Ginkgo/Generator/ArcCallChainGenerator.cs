@@ -20,9 +20,6 @@ public static class ArcCallChainGenerator
         ArcCallChain syntax)
     {
         var result = new ArcGinkgoInstructionGenerationResult();
-        if (syntax.Terms.Any(t => t.Indices.Any()))
-            return ArcGinkgoInstructionGenerationResult.WithLog(LogLevel.Error, 0,
-                "Ginkgo has no indexed load/store instruction", ctx.UnitName);
         
         if (syntax.ConstructorCall is null && !syntax.Terms.Any())
         {
@@ -32,6 +29,10 @@ public static class ArcCallChainGenerator
         var firstTerm = syntax.ConstructorCall is not null
             ? GenerateConstructor(ref ctx, syntax.ConstructorCall)
             : GenerateFirstTerm(ref ctx, syntax.Terms.ElementAt(0));
+        if (syntax.ConstructorCall is null)
+        {
+            ApplyIndices(ref ctx, syntax.Terms.ElementAt(0), firstTerm);
+        }
         if (firstTerm.DiscardResult)
         {
             return firstTerm;
@@ -40,6 +41,7 @@ public static class ArcCallChainGenerator
         foreach (var term in syntax.Terms.Skip(syntax.ConstructorCall is null ? 1 : 0))
         {
             var termResult = GenerateNextTerm(ref ctx, term, result.OutImplicitRegister);
+            ApplyIndices(ref ctx, term, termResult);
             result.AppendValue(termResult);
             if(termResult.DiscardResult)
             {
@@ -48,6 +50,51 @@ public static class ArcCallChainGenerator
         }
         
         return result;
+    }
+
+    private static void ApplyIndices(ref ArcFunctionGenerationContext ctx, ArcCallChainTerm term,
+        ArcGinkgoInstructionGenerationResult result)
+    {
+        foreach (var expression in term.Indices)
+        {
+            if (result.OutImplicitRegister is not { } array)
+            {
+                result.AppendInstructions(ArcGinkgoInstructionGenerationResult.WithLog(LogLevel.Error, 0,
+                    "Indexed expression does not produce an array", ctx.UnitName, term));
+                return;
+            }
+
+            if (array.Instance.Dimension == 0)
+            {
+                result.AppendInstructions(ArcGinkgoInstructionGenerationResult.WithLog(LogLevel.Error, 0,
+                    "Cannot index a scalar value", ctx.UnitName, term));
+                return;
+            }
+
+            var indexResult = ArcExpressionEvaluationGenerator.Generate(ref ctx, expression);
+            result.AppendInstructions(indexResult);
+            if (result.DiscardResult || indexResult.OutImplicitRegister is not { } index)
+                return;
+            if (index.Instance.Dimension != 0 || index.Instance.Type.ShortName != "int")
+            {
+                result.AppendInstructions(ArcGinkgoInstructionGenerationResult.WithLog(LogLevel.Error, 0,
+                    "Array index must be a scalar integer", ctx.UnitName, expression));
+                return;
+            }
+
+            var element = new ArcImplicitRegister(ctx.NextImplicitRegisterId,
+                new ArcDataTypeInstance
+                {
+                    Type = array.Instance.Type,
+                    Dimension = checked((ushort)(array.Instance.Dimension - 1)),
+                    AllowNone = array.Instance.AllowNone,
+                    Mutability = array.Instance.Mutability,
+                }, ArcImplicitRegisterType.LocalData);
+            ctx.AddImplicitRegister(element);
+            result.Instructions.Add(new ArcDataLoadArrayInstruction
+                { Array = array.Id, Index = index.Id, Dest = element.Id });
+            result.SetOutput(element);
+        }
     }
 
     private static ArcGinkgoInstructionGenerationResult GenerateConstructor(

@@ -11,6 +11,34 @@ namespace Arc.Compiler.Tests.PackageGeneration;
 public class GinkgoGeneration
 {
     [Test]
+    public void IndexedReadsAndWritesGenerateArrayInstructions()
+    {
+        var (units, logs) = GenerateSource("""
+            namespace Test {
+                public group Item { public field var value: int; }
+                public func read(var values: int[], const index: int): int {
+                    return values[index];
+                }
+                public func write(var values: int[], const index: int, const value: int): none {
+                    values[index] = value;
+                }
+                public func update(var values: Item[], const index: int): none {
+                    values[index].value = 7;
+                }
+            }
+            """);
+        Assert.That(logs.Where(l => l.Level >= LogLevel.Error), Is.Empty);
+        var functions = units.Single().ScopeTree.GetNodes<ArcScopeTreeFunctionNodeBase>();
+        Assert.That(functions.Single(f => f.Name == "read").GenerationResult.GeneratedData,
+            Does.Contain((byte)0x29));
+        Assert.That(functions.Single(f => f.Name == "write").GenerationResult.GeneratedData,
+            Does.Contain((byte)0x2a));
+        var update = functions.Single(f => f.Name == "update").GenerationResult.GeneratedData;
+        Assert.That(update, Does.Contain((byte)0x29));
+        Assert.That(update, Does.Contain((byte)0x28));
+    }
+
+    [Test]
     public void MemberAndExplicitReceiverCallsHaveIdenticalLowering()
     {
         var (units, logs) = GenerateSource("""
