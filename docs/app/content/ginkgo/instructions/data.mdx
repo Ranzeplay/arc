@@ -107,6 +107,38 @@ Performs $dest = src.field\_id$ where `src` and `dest` are registers and
 - `last_use_src`: Whether this is the last use of the source register.
 - `usage_hint`: $dest$ is loaded immediately after definition, can be used for optimization.
 
+# Load Array Element
+
+```
+ld_arr array, index, dest, flags
+```
+
+Performs `$dest = array[index]`. The index is a scalar integer. Each
+instruction consumes one array dimension. Negative and out-of-range indices
+produce a runtime error.
+
+## Flags
+
+- `last_use_array`: Whether this is the last use of the array register.
+- `last_use_index`: Whether this is the last use of the index register.
+- `usage_hint`: `dest` is loaded immediately after definition, can be used for optimization.
+
+# Store Array Element
+
+```
+st_arr src, array, index, flags
+```
+
+Performs `array[index] = src`. The index is a scalar integer. Each instruction
+addresses one array dimension. Negative and out-of-range indices produce a
+runtime error.
+
+## Flags
+
+- `last_use_src`: Whether this is the last use of the source register.
+- `last_use_array`: Whether this is the last use of the array register.
+- `last_use_index`: Whether this is the last use of the index register.
+
 # Store Field to Object
 
 ```

@@ -51,6 +51,8 @@ Last-use and destination-usage flags are optimization hints. `usage_hint` and
 | `ld` | `load_ref` | `usage_hint` | — | — | — |
 | `init_obj` | `usage_hint` | — | — | — | — |
 | `ld_field`, `st_field` | `last_use_src` | `usage_hint` | — | — | — |
+| `ld_arr` | `last_use_array` | `last_use_index` | `usage_hint` | — | — |
+| `st_arr` | `last_use_src` | `last_use_array` | `last_use_index` | — | — |
 
 All comparison models expose bit 3. The compiler only sets `cmp_ref` for equality
 and inequality; reference ordering has no defined runtime contract and must not
@@ -74,6 +76,7 @@ Lengths include the opcode and all operands, in bytes.
 | Binary arithmetic, shifts, binary logical, all comparisons, `ld` | 8 |
 | `jmp` | 9 |
 | `init_obj`, `ld_field`, `st_field` | 10 |
+| `ld_arr`, `st_arr` | 8 |
 | `cjp` | 12 |
 
 ## Jump relocation
