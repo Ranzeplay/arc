@@ -69,16 +69,14 @@ public static class ArcGinkgoUnitGenerator
         BindFunctions(ArcCompilationUnitStructure structure, ArcGinkgoUnitGenerationContext context,
             List<ArcCompilationLogBase> logs)
     {
-        var functions = context.ScopeTree.GetNodes<ArcScopeTreeFunctionNodeBase>().ToLookup(f => f.Signature);
         foreach (var source in structure.ScopeTree.GetNodes<Legacy.ArcScopeTreeFunctionNodeBase>())
         {
             var syntax = GetSyntax(source);
             if (syntax is null) continue;
-            var candidates = functions[source.Signature];
-            var target = candidates.FirstOrDefault(f => ReferenceEquals(syntax, GetSyntax(f)));
-            if (target is null)
+            if (!context.FunctionsBySyntax.TryGetValue(syntax, out var functionsBySignature) ||
+                !functionsBySignature.TryGetValue(source.Signature, out var target))
             {
-                var message = candidates.Any()
+                var message = context.FunctionSignatures.Contains(source.Signature)
                     ? $"Duplicate function declaration '{source.Name}' in namespace '{structure.CompilationUnit.Namespace.Identifier}'"
                     : $"Ginkgo scope is missing function declaration '{source.Name}'";
                 logs.Add(new ArcSourceUnlocatableLog(LogLevel.Error, 0, message, context.UnitName));
@@ -115,11 +113,4 @@ public static class ArcGinkgoUnitGenerator
         _ => null
     };
 
-    private static object? GetSyntax(ArcScopeTreeFunctionNodeBase function) => function switch
-    {
-        ArcScopeTreeIndividualFunctionNode n => n.SyntaxTree,
-        ArcScopeTreeGroupFunctionNode n => n.SyntaxTree,
-        ArcScopeTreeLifecycleFunctionNode n => n.SyntaxTree,
-        _ => null
-    };
 }

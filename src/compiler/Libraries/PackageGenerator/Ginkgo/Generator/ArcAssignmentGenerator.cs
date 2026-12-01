@@ -24,7 +24,7 @@ public static class ArcAssignmentGenerator
         {
             return Error(ctx, "Invalid assignment target", syntax);
         }
-        
+
         var result = new ArcGinkgoInstructionGenerationResult();
         var assignmentTarget = terms[0].Value switch
         {
@@ -102,30 +102,10 @@ public static class ArcAssignmentGenerator
         ArcRelocationLabel? end = null;
         if (syntax.AssignIfNull)
         {
-            var condition = assignmentTarget.Id;
-            if (fieldId.HasValue)
-            {
-                var (current, logs) = ArcImplicitRegister.CreateAnonymous(ctx, targetType, ArcImplicitRegisterType.LocalData);
-                result.Logs.AddRange(logs);
-                if (current is null) return result;
-                ctx.AddImplicitRegister(current);
-                result.Instructions.Add(new ArcDataLoadFieldInstruction
-                    { Src = assignmentTarget.Id, Dest = current.Id, FieldId = fieldId.Value });
-                condition = current.Id;
-            }
-            else if (arrayTarget is not null && arrayIndex is not null)
-            {
-                var (current, logs) = ArcImplicitRegister.CreateAnonymous(ctx, targetType, ArcImplicitRegisterType.LocalData);
-                result.Logs.AddRange(logs);
-                if (current is null) return result;
-                ctx.AddImplicitRegister(current);
-                result.Instructions.Add(new ArcDataLoadArrayInstruction
-                    { Array = arrayTarget.Id, Index = arrayIndex.Id, Dest = current.Id });
-                condition = current.Id;
-            }
-            end = ArcRelocationLabel.Create();
-            result.Instructions.Add(new ArcControlFlowConditionalJumpInstruction
-                { Condition = condition, ConditionNotNone = true, Target = ArcRelocationTarget.ForLabel(end) });
+            end = EmitNullAssignmentGuard(ref ctx, result, assignmentTarget, targetType,
+                fieldId, arrayTarget, arrayIndex);
+            if (result.DiscardResult)
+                return result;
         }
 
         // Evaluate the RHS only when the conditional assignment needs a value.
@@ -143,21 +123,92 @@ public static class ArcAssignmentGenerator
             return Error(ctx, "Assignment type mismatch", syntax.Expression);
         }
         
+        EmitAssignmentStore(result, value.OutImplicitRegister, assignmentTarget,
+            fieldId, arrayTarget, arrayIndex);
+
+        if (end is not null)
+            result.Instructions.Add(new ArcControlFlowLabelInstruction { Label = end });
+
+        return result;
+    }
+
+    private static ArcRelocationLabel? EmitNullAssignmentGuard(ref ArcFunctionGenerationContext ctx,
+        ArcGinkgoInstructionGenerationResult result, ArcImplicitRegister assignmentTarget,
+        ArcDataTypeInstance targetType, uint? fieldId, ArcImplicitRegister? arrayTarget,
+        ArcImplicitRegister? arrayIndex)
+    {
+        var condition = assignmentTarget.Id;
+        if (fieldId.HasValue)
+        {
+            var (current, logs) = ArcImplicitRegister.CreateAnonymous(ctx, targetType,
+                ArcImplicitRegisterType.LocalData);
+            result.Logs.AddRange(logs);
+            if (current is null)
+                return null;
+
+            ctx.AddImplicitRegister(current);
+            result.Instructions.Add(new ArcDataLoadFieldInstruction
+            {
+                Src = assignmentTarget.Id,
+                Dest = current.Id,
+                FieldId = fieldId.Value,
+            });
+            condition = current.Id;
+        }
+        else if (arrayTarget is not null && arrayIndex is not null)
+        {
+            var (current, logs) = ArcImplicitRegister.CreateAnonymous(ctx, targetType,
+                ArcImplicitRegisterType.LocalData);
+            result.Logs.AddRange(logs);
+            if (current is null)
+                return null;
+
+            ctx.AddImplicitRegister(current);
+            result.Instructions.Add(new ArcDataLoadArrayInstruction
+            {
+                Array = arrayTarget.Id,
+                Index = arrayIndex.Id,
+                Dest = current.Id,
+            });
+            condition = current.Id;
+        }
+
+        var end = ArcRelocationLabel.Create();
+        result.Instructions.Add(new ArcControlFlowConditionalJumpInstruction
+        {
+            Condition = condition,
+            ConditionNotNone = true,
+            Target = ArcRelocationTarget.ForLabel(end),
+        });
+        return end;
+    }
+
+    private static void EmitAssignmentStore(ArcGinkgoInstructionGenerationResult result,
+        ArcImplicitRegister value, ArcImplicitRegister assignmentTarget, uint? fieldId,
+        ArcImplicitRegister? arrayTarget, ArcImplicitRegister? arrayIndex)
+    {
         if (arrayTarget is not null && arrayIndex is not null)
+        {
             result.Instructions.Add(new ArcDataStoreArrayInstruction
-                { Src = value.OutImplicitRegister.Id, Array = arrayTarget.Id, Index = arrayIndex.Id });
+            {
+                Src = value.Id,
+                Array = arrayTarget.Id,
+                Index = arrayIndex.Id,
+            });
+        }
         else if (fieldId.HasValue)
+        {
             result.Instructions.Add(new ArcDataStoreFieldInstruction
-                { Src = value.OutImplicitRegister.Id, Dest = assignmentTarget.Id, FieldId = fieldId.Value });
+            {
+                Src = value.Id,
+                Dest = assignmentTarget.Id,
+                FieldId = fieldId.Value,
+            });
+        }
         else
         {
             result.StoreOutput(assignmentTarget);
         }
-
-        if (end is not null)
-            result.Instructions.Add(new ArcControlFlowLabelInstruction { Label = end });
-        
-        return result;
     }
 
     private static bool GenerateAssignmentIndices(ref ArcFunctionGenerationContext ctx,
@@ -174,52 +225,29 @@ public static class ArcAssignmentGenerator
         var indices = term.Indices.ToList();
         for (var i = 0; i < indices.Count; i++)
         {
-            if (currentArray.Instance.Dimension == 0)
-            {
-                result.AppendInstructions(ArcGinkgoInstructionGenerationResult.WithLog(LogLevel.Error, 0,
-                    "Cannot index a scalar value", ctx.UnitName, term));
-                return false;
-            }
-
-            var indexResult = ArcExpressionEvaluationGenerator.Generate(ref ctx, indices[i]);
-            result.AppendInstructions(indexResult);
-            if (result.DiscardResult || indexResult.OutImplicitRegister is not { } index)
-                return false;
-            if (index.Instance.Dimension != 0 || index.Instance.Type.ShortName != "int")
-            {
-                result.AppendInstructions(ArcGinkgoInstructionGenerationResult.WithLog(LogLevel.Error, 0,
-                    "Array index must be a scalar integer", ctx.UnitName, indices[i]));
-                return false;
-            }
-
-            targetType = new ArcDataTypeInstance
-            {
-                Type = currentArray.Instance.Type,
-                Dimension = checked((ushort)(currentArray.Instance.Dimension - 1)),
-                AllowNone = currentArray.Instance.AllowNone,
-                Mutability = currentArray.Instance.Mutability,
-            };
             if (deferFinalIndex && i == indices.Count - 1)
             {
+                var indexed = ArcArrayIndexGenerator.Generate(ref ctx, result, currentArray,
+                    indices[i], term, loadElement: false);
+                if (indexed is null)
+                    return false;
                 finalArray = currentArray;
-                finalIndex = index;
+                finalIndex = indexed.Index;
+                targetType = indexed.ElementType;
                 continue;
             }
 
-            var element = new ArcImplicitRegister(ctx.NextImplicitRegisterId, targetType,
-                ArcImplicitRegisterType.LocalData);
-            ctx.AddImplicitRegister(element);
-            result.Instructions.Add(new ArcDataLoadArrayInstruction
-                { Array = currentArray.Id, Index = index.Id, Dest = element.Id });
-            currentArray = element;
-            indexedValue = element;
+            var loaded = ArcArrayIndexGenerator.Generate(ref ctx, result, currentArray,
+                indices[i], term, loadElement: true);
+            if (loaded?.Value is not { } value)
+                return false;
+
+            targetType = loaded.ElementType;
+            currentArray = value;
+            indexedValue = value;
         }
         return true;
     }
-
-    public static ArcGinkgoInstructionGenerationResult GenerateTargetLocator(
-        ref ArcFunctionGenerationContext ctx, ArcCallChain syntax)
-        => ArcCallChainGenerator.Generate(ref ctx, syntax);
 
     private static ArcGinkgoInstructionGenerationResult Error(ArcFunctionGenerationContext ctx, string message, IArcTraceable<ParserRuleContext> part)
         => ArcGinkgoInstructionGenerationResult.WithLog(LogLevel.Error, 0, message, ctx.UnitName, part);

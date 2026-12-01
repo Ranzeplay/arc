@@ -6,6 +6,13 @@ namespace Arc.Compiler.PackageGenerator.Ginkgo.Transformation;
 
 public class ArcGinkgoUnitGenerationContext
 {
+    internal IReadOnlyDictionary<object, IReadOnlyDictionary<string, ArcScopeTreeFunctionNodeBase>>
+        FunctionsBySyntax { get; init; }
+        = new Dictionary<object, IReadOnlyDictionary<string, ArcScopeTreeFunctionNodeBase>>(
+            ReferenceEqualityComparer.Instance);
+
+    internal IReadOnlySet<string> FunctionSignatures { get; init; } = new HashSet<string>();
+
     public ArcScopeTree ScopeTree { get; set; }
     
     public IEnumerable<ArcScopeTreeNamespaceNode> LinkedNamespaces { get; set; }

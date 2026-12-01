@@ -381,11 +381,12 @@ public class GinkgoGeneration
         var function = units.Single().ScopeTree.GetNodes<ArcScopeTreeFunctionNodeBase>().Single(f => f.Name == "main");
         var bytes = function.GenerationResult.GeneratedData.ToArray();
         var guardOffset = field ? 26 : 14;
-        var endOffset = field ? 57 : 35;
+        var endOffset = field ? 51 : 29;
         Assert.That(bytes[guardOffset], Is.EqualTo(0x16));
-        Assert.That(bytes[guardOffset + 11], Is.EqualTo(4)); // condition_not_none
-        Assert.That(BinaryPrimitives.ReadInt64LittleEndian(bytes.AsSpan(guardOffset + 3)), Is.EqualTo(endOffset));
-        Assert.That(bytes[guardOffset + 12], Is.EqualTo(0x17)); // RHS pcall follows the guard
+        Assert.That(bytes[guardOffset + 5], Is.EqualTo(4)); // condition_not_none
+        Assert.That(BinaryPrimitives.ReadInt16LittleEndian(bytes.AsSpan(guardOffset + 3)),
+            Is.EqualTo(field ? 3 : 2)); // relative instruction displacement skips the guarded body
+        Assert.That(bytes[guardOffset + 6], Is.EqualTo(0x17)); // RHS pcall follows the guard
         Assert.That(bytes[endOffset], Is.EqualTo(0x14));
         Assert.That(bytes[endOffset + 1], Is.EqualTo(0x1b));
         if (field)

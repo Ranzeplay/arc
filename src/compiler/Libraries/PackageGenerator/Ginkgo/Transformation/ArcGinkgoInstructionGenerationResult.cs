@@ -10,6 +10,9 @@ namespace Arc.Compiler.PackageGenerator.Ginkgo.Transformation;
 
 public class ArcGinkgoInstructionGenerationResult
 {
+    private sealed record GeneratedValue(ArcImplicitRegister Register,
+        ArcControlFlowInvokeInstruction? FinalInvoke);
+
     public List<ArcGinkgoInstructionBase> Instructions { get; set; } = [];
     
     public List<ArcRelocationTarget> RelocationTargets { get; init; } = [];
@@ -20,29 +23,29 @@ public class ArcGinkgoInstructionGenerationResult
     
     public bool DiscardResult => Logs.Any(l => l.Level is LogLevel.Error or LogLevel.Critical);
     
-    public ArcImplicitRegister? OutImplicitRegister { get; private set; }
+    private GeneratedValue? output;
 
-    // Set only when this invocation produces OutImplicitRegister; void lifecycle calls do not.
-    private ArcControlFlowInvokeInstruction? outputInvoke;
+    public ArcImplicitRegister? OutImplicitRegister => output?.Register;
 
     public void SetOutput(ArcImplicitRegister? register, ArcControlFlowInvokeInstruction? invoke = null)
     {
-        OutImplicitRegister = register;
-        outputInvoke = register is null ? null : invoke;
+        output = register is null ? null : new GeneratedValue(register, invoke);
     }
 
     public void StoreOutput(ArcImplicitRegister target)
     {
-        var source = OutImplicitRegister ?? throw new InvalidOperationException("No output register to store");
+        var generatedValue = output ?? throw new InvalidOperationException("No output register to store");
+        var source = generatedValue.Register;
         // Only redirect the final producer. Earlier calls may feed arguments or field receivers.
-        if (outputInvoke is { } invoke && ReferenceEquals(Instructions.LastOrDefault(), invoke) && invoke.Dest == source.Id)
+        if (generatedValue.FinalInvoke is { } invoke &&
+            ReferenceEquals(Instructions.LastOrDefault(), invoke) && invoke.Dest == source.Id)
             invoke.Dest = target.Id;
         else if (source.Id != target.Id)
         {
             Instructions.Add(new ArcDataCopyInstruction { Src = source.Id, Dest = target.Id });
-            outputInvoke = null;
+            generatedValue = new GeneratedValue(source, null);
         }
-        OutImplicitRegister = target;
+        output = generatedValue with { Register = target };
     }
 
     public void AppendInstructions(ArcGinkgoInstructionGenerationResult res)
@@ -56,7 +59,7 @@ public class ArcGinkgoInstructionGenerationResult
     public void AppendValue(ArcGinkgoInstructionGenerationResult res)
     {
         AppendInstructions(res);
-        SetOutput(res.OutImplicitRegister, res.outputInvoke);
+        SetOutput(res.output?.Register, res.output?.FinalInvoke);
     }
 
     public static ArcGinkgoInstructionGenerationResult WithLog(LogLevel level, uint code, string message, string sourceFile, IArcTraceable<ParserRuleContext> locatable)

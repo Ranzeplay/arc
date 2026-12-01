@@ -54,15 +54,47 @@ public static class ArcGinkgoScopeAdapter
         // FlattenedNodes deduplicates IDs, so inspect the mapped nodes instead.
         if (mapped.Values.GroupBy(n => n.Id).Any(g => g.Count() > 1))
             throw new InvalidOperationException("Ginkgo symbol ID collision");
+
+        var functionsBySyntax = new Dictionary<object, Dictionary<string, ArcScopeTreeFunctionNodeBase>>(
+            ReferenceEqualityComparer.Instance);
+        foreach (var (source, target) in mapped)
+        {
+            if (source is Legacy.ArcScopeTreeFunctionNodeBase sourceFunction &&
+                target is ArcScopeTreeFunctionNodeBase targetFunction &&
+                GetSyntax(sourceFunction) is { } syntax)
+            {
+                if (!functionsBySyntax.TryGetValue(syntax, out var functionsBySignature))
+                {
+                    functionsBySignature = new Dictionary<string, ArcScopeTreeFunctionNodeBase>();
+                    functionsBySyntax.Add(syntax, functionsBySignature);
+                }
+                functionsBySignature.TryAdd(targetFunction.Signature, targetFunction);
+            }
+        }
+
         return new ArcGinkgoUnitGenerationContext
         {
             ScopeTree = tree, CompilationUnit = structure.CompilationUnit,
             LinkedNamespaces = structure.LinkedNamespaces.Select(n => tree.GetNamespaceByName(
-                string.Join("::", NamespacePath(n)))).OfType<ArcScopeTreeNamespaceNode>()
+                string.Join("::", NamespacePath(n)))).OfType<ArcScopeTreeNamespaceNode>(),
+            FunctionsBySyntax = functionsBySyntax.ToDictionary(
+                pair => pair.Key,
+                pair => (IReadOnlyDictionary<string, ArcScopeTreeFunctionNodeBase>)pair.Value,
+                ReferenceEqualityComparer.Instance),
+            FunctionSignatures = tree.GetNodes<ArcScopeTreeFunctionNodeBase>()
+                .Select(function => function.Signature).ToHashSet()
         };
 
         static IEnumerable<string> NamespacePath(Legacy.ArcScopeTreeNamespaceNode node)
             => node.GetAncestors().OfType<Legacy.ArcScopeTreeNamespaceNode>().Reverse().Select(n => n.Name);
+
+        static object? GetSyntax(Legacy.ArcScopeTreeFunctionNodeBase function) => function switch
+        {
+            Legacy.ArcScopeTreeIndividualFunctionNode node => node.SyntaxTree,
+            Legacy.ArcScopeTreeGroupFunctionNode node => node.SyntaxTree,
+            Legacy.ArcScopeTreeLifecycleFunctionNode node => node.SyntaxTree,
+            _ => null
+        };
 
         static ArcDataDeclarationDescriptor CopyDeclaration(ArcDataDeclarationDescriptor declaration,
             ArcDataDeclarator? syntax) => new()

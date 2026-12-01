@@ -64,36 +64,11 @@ public static class ArcCallChainGenerator
                 return;
             }
 
-            if (array.Instance.Dimension == 0)
-            {
-                result.AppendInstructions(ArcGinkgoInstructionGenerationResult.WithLog(LogLevel.Error, 0,
-                    "Cannot index a scalar value", ctx.UnitName, term));
+            var indexed = ArcArrayIndexGenerator.Generate(ref ctx, result, array, expression, term,
+                loadElement: true);
+            if (indexed?.Value is not { } value)
                 return;
-            }
-
-            var indexResult = ArcExpressionEvaluationGenerator.Generate(ref ctx, expression);
-            result.AppendInstructions(indexResult);
-            if (result.DiscardResult || indexResult.OutImplicitRegister is not { } index)
-                return;
-            if (index.Instance.Dimension != 0 || index.Instance.Type.ShortName != "int")
-            {
-                result.AppendInstructions(ArcGinkgoInstructionGenerationResult.WithLog(LogLevel.Error, 0,
-                    "Array index must be a scalar integer", ctx.UnitName, expression));
-                return;
-            }
-
-            var element = new ArcImplicitRegister(ctx.NextImplicitRegisterId,
-                new ArcDataTypeInstance
-                {
-                    Type = array.Instance.Type,
-                    Dimension = checked((ushort)(array.Instance.Dimension - 1)),
-                    AllowNone = array.Instance.AllowNone,
-                    Mutability = array.Instance.Mutability,
-                }, ArcImplicitRegisterType.LocalData);
-            ctx.AddImplicitRegister(element);
-            result.Instructions.Add(new ArcDataLoadArrayInstruction
-                { Array = array.Id, Index = index.Id, Dest = element.Id });
-            result.SetOutput(element);
+            result.SetOutput(value);
         }
     }
 

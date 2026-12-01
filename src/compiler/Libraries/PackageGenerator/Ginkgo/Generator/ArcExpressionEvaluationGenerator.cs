@@ -182,179 +182,48 @@ public static class ArcExpressionEvaluationGenerator
         ctx.AddImplicitRegister(outObj);
         result.SetOutput(outObj);
 
-        switch (operation.Operator)
-        {
-            case ArcOperator.Plus:
-                result.Instructions.Add(new ArcArithmeticAddInstruction
-                {
-                    SrcA = lhsResult.OutImplicitRegister.Id,
-                    SrcB = rhsResult.OutImplicitRegister.Id,
-                    Dest = outObj.Id
-                });
-                break;
-            case ArcOperator.Minus:
-                result.Instructions.Add(new ArcArithmeticSubtractInstruction
-                {
-                    SrcA = lhsResult.OutImplicitRegister.Id,
-                    SrcB = rhsResult.OutImplicitRegister.Id,
-                    Dest = outObj.Id
-                });
-                break;
-            case ArcOperator.Multiply:
-                result.Instructions.Add(new ArcArithmeticMultiplyInstruction
-                {
-                    SrcA = lhsResult.OutImplicitRegister.Id,
-                    SrcB = rhsResult.OutImplicitRegister.Id,
-                    Dest = outObj.Id
-                });
-                break;
-            case ArcOperator.Divide:
-                result.Instructions.Add(new ArcArithmeticDivideInstruction
-                {
-                    SrcA = lhsResult.OutImplicitRegister.Id,
-                    SrcB = rhsResult.OutImplicitRegister.Id,
-                    Dest = outObj.Id
-                });
-                break;
-            case ArcOperator.Modulus:
-                result.Instructions.Add(new ArcArithmeticModuloInstruction
-                {
-                    SrcA = lhsResult.OutImplicitRegister.Id,
-                    SrcB = rhsResult.OutImplicitRegister.Id,
-                    Dest = outObj.Id
-                });
-                break;
-            case ArcOperator.BitwiseAnd:
-                result.Instructions.Add(new ArcArithmeticBitwiseAndInstruction
-                {
-                    SrcA = lhsResult.OutImplicitRegister.Id,
-                    SrcB = rhsResult.OutImplicitRegister.Id,
-                    Dest = outObj.Id
-                });
-                break;
-            case ArcOperator.BitwiseOr:
-                result.Instructions.Add(new ArcArithmeticBitwiseOrInstruction
-                {
-                    SrcA = lhsResult.OutImplicitRegister.Id,
-                    SrcB = rhsResult.OutImplicitRegister.Id,
-                    Dest = outObj.Id
-                });
-                break;
-            case ArcOperator.BitwiseXor:
-                result.Instructions.Add(new ArcArithmeticBitwiseXorInstruction
-                {
-                    SrcA = lhsResult.OutImplicitRegister.Id,
-                    SrcB = rhsResult.OutImplicitRegister.Id,
-                    Dest = outObj.Id
-                });
-                break;
-            case ArcOperator.LogicalAnd:
-                result.Instructions.Add(new ArcLogicalAndInstruction
-                {
-                    SrcA = lhsResult.OutImplicitRegister.Id,
-                    SrcB = rhsResult.OutImplicitRegister.Id,
-                    Dest = outObj.Id
-                });
-                break;
-            case ArcOperator.LogicalOr:
-                result.Instructions.Add(new ArcLogicalOrInstruction
-                {
-                    SrcA = lhsResult.OutImplicitRegister.Id,
-                    SrcB = rhsResult.OutImplicitRegister.Id,
-                    Dest = outObj.Id
-                });
-                break;
-            case ArcOperator.ObjectEquals:
-                result.Instructions.Add(new ArcComparisonEqualInstruction
-                {
-                    SrcL = lhsResult.OutImplicitRegister.Id,
-                    SrcR = rhsResult.OutImplicitRegister.Id,
-                    Dest = outObj.Id,
-                    CompareReference = false
-                });
-                break;
-            case ArcOperator.ReferenceEquals:
-                result.Instructions.Add(new ArcComparisonEqualInstruction
-                {
-                    SrcL = lhsResult.OutImplicitRegister.Id,
-                    SrcR = rhsResult.OutImplicitRegister.Id,
-                    Dest = outObj.Id,
-                    CompareReference = true
-                });
-                break;
-            case ArcOperator.ObjectNotEquals:
-                result.Instructions.Add(new ArcComparisonNotEqualInstruction
-                {
-                    SrcL = lhsResult.OutImplicitRegister.Id,
-                    SrcR = rhsResult.OutImplicitRegister.Id,
-                    Dest = outObj.Id,
-                    CompareReference = false
-                });
-                break;
-            case ArcOperator.ReferenceNotEquals:
-                result.Instructions.Add(new ArcComparisonNotEqualInstruction
-                {
-                    SrcL = lhsResult.OutImplicitRegister.Id,
-                    SrcR = rhsResult.OutImplicitRegister.Id,
-                    Dest = outObj.Id,
-                    CompareReference = true
-                });
-                break;
-            case ArcOperator.LessThan:
-                result.Instructions.Add(new ArcComparisonLessThanInstruction
-                {
-                    SrcL = lhsResult.OutImplicitRegister.Id,
-                    SrcR = rhsResult.OutImplicitRegister.Id,
-                    Dest = outObj.Id,
-                });
-                break;
-            case ArcOperator.LessThanOrEqual:
-                result.Instructions.Add(new ArcComparisonLessThanOrEqualInstruction
-                {
-                    SrcL = lhsResult.OutImplicitRegister.Id,
-                    SrcR = rhsResult.OutImplicitRegister.Id,
-                    Dest = outObj.Id,
-                });
-                break;
-            case ArcOperator.GreaterThan:
-                result.Instructions.Add(new ArcComparisonGreaterThanInstruction
-                {
-                    SrcL = lhsResult.OutImplicitRegister.Id,
-                    SrcR = rhsResult.OutImplicitRegister.Id,
-                    Dest = outObj.Id,
-                });
-                break;
-            case ArcOperator.GreaterThanOrEqual:
-                result.Instructions.Add(new ArcComparisonGreaterThanOrEqualInstruction
-                {
-                    SrcL = lhsResult.OutImplicitRegister.Id,
-                    SrcR = rhsResult.OutImplicitRegister.Id,
-                    Dest = outObj.Id,
-                });
-                break;
-            case ArcOperator.ShiftLeft:
-                result.Instructions.Add(new ArcArithmeticLeftShiftInstruction()
-                {
-                    Src = lhsResult.OutImplicitRegister.Id,
-                    Amount = rhsResult.OutImplicitRegister.Id,
-                    Dest = outObj.Id,
-                });
-                break;
-            case ArcOperator.ShiftRight:
-                result.Instructions.Add(new ArcArithmeticRightShiftInstruction
-                {
-                    Src = lhsResult.OutImplicitRegister.Id,
-                    Amount = rhsResult.OutImplicitRegister.Id,
-                    Dest = outObj.Id,
-                });
-                break;
-            default:
-                result.Logs.Add(new ArcSourceLocatableLog(LogLevel.Critical, 0, "Unreachable compiler branch in processing binary expression", ctx.UnitName, syntax.Context));
-                break;
-        }
+        var instruction = CreateBinaryInstruction(operation.Operator,
+            lhsResult.OutImplicitRegister.Id, rhsResult.OutImplicitRegister.Id, outObj.Id);
+        if (instruction is null)
+            result.Logs.Add(new ArcSourceLocatableLog(LogLevel.Critical, 0,
+                "Unreachable compiler branch in processing binary expression", ctx.UnitName, syntax.Context));
+        else
+            result.Instructions.Add(instruction);
         
         return result;
     }
+
+    private static ArcGinkgoInstructionBase? CreateBinaryInstruction(ArcOperator operation,
+        ushort left, ushort right, ushort destination) => operation switch
+    {
+        ArcOperator.Plus => new ArcArithmeticAddInstruction { SrcA = left, SrcB = right, Dest = destination },
+        ArcOperator.Minus => new ArcArithmeticSubtractInstruction { SrcA = left, SrcB = right, Dest = destination },
+        ArcOperator.Multiply => new ArcArithmeticMultiplyInstruction { SrcA = left, SrcB = right, Dest = destination },
+        ArcOperator.Divide => new ArcArithmeticDivideInstruction { SrcA = left, SrcB = right, Dest = destination },
+        ArcOperator.Modulus => new ArcArithmeticModuloInstruction { SrcA = left, SrcB = right, Dest = destination },
+        ArcOperator.BitwiseAnd => new ArcArithmeticBitwiseAndInstruction { SrcA = left, SrcB = right, Dest = destination },
+        ArcOperator.BitwiseOr => new ArcArithmeticBitwiseOrInstruction { SrcA = left, SrcB = right, Dest = destination },
+        ArcOperator.BitwiseXor => new ArcArithmeticBitwiseXorInstruction { SrcA = left, SrcB = right, Dest = destination },
+        ArcOperator.LogicalAnd => new ArcLogicalAndInstruction { SrcA = left, SrcB = right, Dest = destination },
+        ArcOperator.LogicalOr => new ArcLogicalOrInstruction { SrcA = left, SrcB = right, Dest = destination },
+        ArcOperator.ObjectEquals or ArcOperator.ReferenceEquals => new ArcComparisonEqualInstruction
+        {
+            SrcL = left, SrcR = right, Dest = destination,
+            CompareReference = operation == ArcOperator.ReferenceEquals,
+        },
+        ArcOperator.ObjectNotEquals or ArcOperator.ReferenceNotEquals => new ArcComparisonNotEqualInstruction
+        {
+            SrcL = left, SrcR = right, Dest = destination,
+            CompareReference = operation == ArcOperator.ReferenceNotEquals,
+        },
+        ArcOperator.LessThan => new ArcComparisonLessThanInstruction { SrcL = left, SrcR = right, Dest = destination },
+        ArcOperator.LessThanOrEqual => new ArcComparisonLessThanOrEqualInstruction { SrcL = left, SrcR = right, Dest = destination },
+        ArcOperator.GreaterThan => new ArcComparisonGreaterThanInstruction { SrcL = left, SrcR = right, Dest = destination },
+        ArcOperator.GreaterThanOrEqual => new ArcComparisonGreaterThanOrEqualInstruction { SrcL = left, SrcR = right, Dest = destination },
+        ArcOperator.ShiftLeft => new ArcArithmeticLeftShiftInstruction { Src = left, Amount = right, Dest = destination },
+        ArcOperator.ShiftRight => new ArcArithmeticRightShiftInstruction { Src = left, Amount = right, Dest = destination },
+        _ => null,
+    };
 
     private static ArcGinkgoInstructionGenerationResult GenerateUnaryOperation(
         ref ArcFunctionGenerationContext ctx,

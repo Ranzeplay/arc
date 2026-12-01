@@ -80,7 +80,7 @@ public static class ArcGinkgoFunctionGenerator
         {
             result.Instructions.Add(new ArcControlFlowReturnInstruction());
         }
-        else if (!Returns(body))
+        else if (ArcFunctionReturnAnalyzer.CanFallThrough(body))
         {
             result.AppendInstructions(ArcGinkgoInstructionGenerationResult.WithLog(LogLevel.Error, 0,
                 "Value-returning function may fall through without a return", unit.UnitName));
@@ -93,9 +93,4 @@ public static class ArcGinkgoFunctionGenerator
         return result;
     }
 
-    private static bool Returns(ArcBlockSequentialExecution body)
-        => body.ExecutionSteps.Any(step => step is ArcStatementReturn ||
-                                           step is ArcBlockIf conditional && conditional.ElseBody is not null &&
-                                           conditional.ConditionalBlocks.All(branch => Returns(branch.Body)) &&
-                                           Returns(conditional.ElseBody));
 }

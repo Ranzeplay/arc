@@ -29,6 +29,26 @@ public closed class ArcGinkgoInstructionBase : ArcPrimitiveInstructionBase
         return bytes;
     }
 
+    private static byte[] ThreeRegisters(ushort first, ushort second, ushort destination,
+        bool lastUseFirst, bool lastUseSecond, bool useDestinationNext)
+        => [.. LittleEndian(first), .. LittleEndian(second), .. LittleEndian(destination),
+            Flags(lastUseFirst, lastUseSecond, useDestinationNext)];
+
+    private static byte[] TwoRegisters(ushort source, ushort destination,
+        bool lastUseSource, bool useDestinationNext)
+        => [.. LittleEndian(source), .. LittleEndian(destination),
+            Flags(lastUseSource, useDestinationNext)];
+
+    private static byte[] ShiftRegisters(ushort source, ushort amount, ushort destination,
+        bool lastUseSource, bool lastUseAmount, bool useDestinationNext)
+        => [.. LittleEndian(source), .. LittleEndian(amount), .. LittleEndian(destination),
+            Flags(lastUseSource, lastUseAmount, useDestinationNext)];
+
+    private static byte[] ComparisonRegisters(ushort left, ushort right, ushort destination,
+        bool lastUseLeft, bool lastUseRight, bool useDestinationNext, bool compareReference)
+        => [.. LittleEndian(left), .. LittleEndian(right), .. LittleEndian(destination),
+            Flags(lastUseLeft, lastUseRight, useDestinationNext, compareReference)];
+
     public override ArcPartialGenerationResult Encode(ArcGenerationSource source)
         => Encode();
 
@@ -37,50 +57,32 @@ public closed class ArcGinkgoInstructionBase : ArcPrimitiveInstructionBase
         var result = new ArcPartialGenerationResult();
         byte[] operands = this switch
         {
-            ArcArithmeticAddInstruction i => [.. LittleEndian(i.SrcA), .. LittleEndian(i.SrcB), .. LittleEndian(i.Dest), Flags(i.LastUseSrcA, i.LastUseSrcB, i.UseDestNext)],
-            ArcArithmeticSubtractInstruction i => [.. LittleEndian(i.SrcA), .. LittleEndian(i.SrcB), .. LittleEndian(i.Dest), Flags(i.LastUseSrcA, i.LastUseSrcB, i.UseDestNext)],
-            ArcArithmeticMultiplyInstruction i => [.. LittleEndian(i.SrcA), .. LittleEndian(i.SrcB), .. LittleEndian(i.Dest), Flags(i.LastUseSrcA, i.LastUseSrcB, i.UseDestNext)],
-            ArcArithmeticDivideInstruction i => [.. LittleEndian(i.SrcA), .. LittleEndian(i.SrcB), .. LittleEndian(i.Dest), Flags(i.LastUseSrcA, i.LastUseSrcB, i.UseDestNext)],
-            ArcArithmeticModuloInstruction i => [.. LittleEndian(i.SrcA), .. LittleEndian(i.SrcB), .. LittleEndian(i.Dest), Flags(i.LastUseSrcA, i.LastUseSrcB, i.UseDestNext)],
-            ArcArithmeticBitwiseAndInstruction i => [.. LittleEndian(i.SrcA), .. LittleEndian(i.SrcB), .. LittleEndian(i.Dest), Flags(i.LastUseSrcA, i.LastUseSrcB, i.UseDestNext)],
-            ArcArithmeticBitwiseOrInstruction i => [.. LittleEndian(i.SrcA), .. LittleEndian(i.SrcB), .. LittleEndian(i.Dest), Flags(i.LastUseSrcA, i.LastUseSrcB, i.UseDestNext)],
-            ArcArithmeticBitwiseXorInstruction i => [.. LittleEndian(i.SrcA), .. LittleEndian(i.SrcB), .. LittleEndian(i.Dest), Flags(i.LastUseSrcA, i.LastUseSrcB, i.UseDestNext)],
-            ArcLogicalAndInstruction i => [.. LittleEndian(i.SrcA), .. LittleEndian(i.SrcB), .. LittleEndian(i.Dest), Flags(i.LastUseSrcA, i.LastUseSrcB, i.UseDestNext)],
-            ArcLogicalOrInstruction i => [.. LittleEndian(i.SrcA), .. LittleEndian(i.SrcB), .. LittleEndian(i.Dest), Flags(i.LastUseSrcA, i.LastUseSrcB, i.UseDestNext)],
-            ArcLogicalXorInstruction i => [.. LittleEndian(i.SrcA), .. LittleEndian(i.SrcB), .. LittleEndian(i.Dest), Flags(i.LastUseSrcA, i.LastUseSrcB, i.UseDestNext)],
-            ArcArithmeticInverseInstruction i => [.. LittleEndian(i.Src), .. LittleEndian(i.Dest), Flags(i.LastUseSrc, i.UseDestNext)],
-            ArcArithmeticBitwiseNotInstruction i => [.. LittleEndian(i.Src), .. LittleEndian(i.Dest), Flags(i.LastUseSrc, i.UseDestNext)],
-            ArcLogicalNotInstruction i => [.. LittleEndian(i.Src), .. LittleEndian(i.Dest), Flags(i.LastUseSrc, i.UseDestNext)],
-            ArcDataCopyInstruction i => [.. LittleEndian(i.Src), .. LittleEndian(i.Dest), Flags(i.LastUseSrc, i.UseDestNext)],
-            ArcDataCloneInstruction i => [.. LittleEndian(i.Src), .. LittleEndian(i.Dest), Flags(i.LastUseSrc, i.UseDestNext)],
-            ArcDataLoadReferenceInstruction i => [.. LittleEndian(i.Src), .. LittleEndian(i.Dest), Flags(i.LastUseSrc, i.UseDestNext)],
-            ArcArithmeticLeftShiftInstruction i => [.. LittleEndian(i.Src), .. LittleEndian(i.Amount), .. LittleEndian(i.Dest), Flags(i.LastUseSrc, i.LastUseAmount, i.UseDestNext)],
-            ArcArithmeticRightShiftInstruction i => [.. LittleEndian(i.Src), .. LittleEndian(i.Amount), .. LittleEndian(i.Dest), Flags(i.LastUseSrc, i.LastUseAmount, i.UseDestNext)],
-            ArcArithmeticRightLogicalShiftInstruction i => [.. LittleEndian(i.Src), .. LittleEndian(i.Amount), .. LittleEndian(i.Dest), Flags(i.LastUseSrc, i.LastUseAmount, i.UseDestNext)],
-            ArcComparisonEqualInstruction i => [
-                .. LittleEndian(i.SrcL),
-                .. LittleEndian(i.SrcR),
-                .. LittleEndian(i.Dest), Flags(i.LastUseSrcL, i.LastUseSrcR, i.UseDestNext, i.CompareReference)],
-            ArcComparisonNotEqualInstruction i => [
-                .. LittleEndian(i.SrcL),
-                .. LittleEndian(i.SrcR),
-                .. LittleEndian(i.Dest), Flags(i.LastUseSrcL, i.LastUseSrcR, i.UseDestNext, i.CompareReference)],
-            ArcComparisonLessThanInstruction i => [
-                .. LittleEndian(i.SrcL),
-                .. LittleEndian(i.SrcR),
-                .. LittleEndian(i.Dest), Flags(i.LastUseSrcL, i.LastUseSrcR, i.UseDestNext, i.CompareReference)],
-            ArcComparisonLessThanOrEqualInstruction i => [
-                .. LittleEndian(i.SrcL),
-                .. LittleEndian(i.SrcR),
-                .. LittleEndian(i.Dest), Flags(i.LastUseSrcL, i.LastUseSrcR, i.UseDestNext, i.CompareReference)],
-            ArcComparisonGreaterThanInstruction i => [
-                .. LittleEndian(i.SrcL),
-                .. LittleEndian(i.SrcR),
-                .. LittleEndian(i.Dest), Flags(i.LastUseSrcL, i.LastUseSrcR, i.UseDestNext, i.CompareReference)],
-            ArcComparisonGreaterThanOrEqualInstruction i => [
-                .. LittleEndian(i.SrcL),
-                .. LittleEndian(i.SrcR),
-                .. LittleEndian(i.Dest), Flags(i.LastUseSrcL, i.LastUseSrcR, i.UseDestNext, i.CompareReference)],
+            ArcArithmeticAddInstruction i => ThreeRegisters(i.SrcA, i.SrcB, i.Dest, i.LastUseSrcA, i.LastUseSrcB, i.UseDestNext),
+            ArcArithmeticSubtractInstruction i => ThreeRegisters(i.SrcA, i.SrcB, i.Dest, i.LastUseSrcA, i.LastUseSrcB, i.UseDestNext),
+            ArcArithmeticMultiplyInstruction i => ThreeRegisters(i.SrcA, i.SrcB, i.Dest, i.LastUseSrcA, i.LastUseSrcB, i.UseDestNext),
+            ArcArithmeticDivideInstruction i => ThreeRegisters(i.SrcA, i.SrcB, i.Dest, i.LastUseSrcA, i.LastUseSrcB, i.UseDestNext),
+            ArcArithmeticModuloInstruction i => ThreeRegisters(i.SrcA, i.SrcB, i.Dest, i.LastUseSrcA, i.LastUseSrcB, i.UseDestNext),
+            ArcArithmeticBitwiseAndInstruction i => ThreeRegisters(i.SrcA, i.SrcB, i.Dest, i.LastUseSrcA, i.LastUseSrcB, i.UseDestNext),
+            ArcArithmeticBitwiseOrInstruction i => ThreeRegisters(i.SrcA, i.SrcB, i.Dest, i.LastUseSrcA, i.LastUseSrcB, i.UseDestNext),
+            ArcArithmeticBitwiseXorInstruction i => ThreeRegisters(i.SrcA, i.SrcB, i.Dest, i.LastUseSrcA, i.LastUseSrcB, i.UseDestNext),
+            ArcLogicalAndInstruction i => ThreeRegisters(i.SrcA, i.SrcB, i.Dest, i.LastUseSrcA, i.LastUseSrcB, i.UseDestNext),
+            ArcLogicalOrInstruction i => ThreeRegisters(i.SrcA, i.SrcB, i.Dest, i.LastUseSrcA, i.LastUseSrcB, i.UseDestNext),
+            ArcLogicalXorInstruction i => ThreeRegisters(i.SrcA, i.SrcB, i.Dest, i.LastUseSrcA, i.LastUseSrcB, i.UseDestNext),
+            ArcArithmeticInverseInstruction i => TwoRegisters(i.Src, i.Dest, i.LastUseSrc, i.UseDestNext),
+            ArcArithmeticBitwiseNotInstruction i => TwoRegisters(i.Src, i.Dest, i.LastUseSrc, i.UseDestNext),
+            ArcLogicalNotInstruction i => TwoRegisters(i.Src, i.Dest, i.LastUseSrc, i.UseDestNext),
+            ArcDataCopyInstruction i => TwoRegisters(i.Src, i.Dest, i.LastUseSrc, i.UseDestNext),
+            ArcDataCloneInstruction i => TwoRegisters(i.Src, i.Dest, i.LastUseSrc, i.UseDestNext),
+            ArcDataLoadReferenceInstruction i => TwoRegisters(i.Src, i.Dest, i.LastUseSrc, i.UseDestNext),
+            ArcArithmeticLeftShiftInstruction i => ShiftRegisters(i.Src, i.Amount, i.Dest, i.LastUseSrc, i.LastUseAmount, i.UseDestNext),
+            ArcArithmeticRightShiftInstruction i => ShiftRegisters(i.Src, i.Amount, i.Dest, i.LastUseSrc, i.LastUseAmount, i.UseDestNext),
+            ArcArithmeticRightLogicalShiftInstruction i => ShiftRegisters(i.Src, i.Amount, i.Dest, i.LastUseSrc, i.LastUseAmount, i.UseDestNext),
+            ArcComparisonEqualInstruction i => ComparisonRegisters(i.SrcL, i.SrcR, i.Dest, i.LastUseSrcL, i.LastUseSrcR, i.UseDestNext, i.CompareReference),
+            ArcComparisonNotEqualInstruction i => ComparisonRegisters(i.SrcL, i.SrcR, i.Dest, i.LastUseSrcL, i.LastUseSrcR, i.UseDestNext, i.CompareReference),
+            ArcComparisonLessThanInstruction i => ComparisonRegisters(i.SrcL, i.SrcR, i.Dest, i.LastUseSrcL, i.LastUseSrcR, i.UseDestNext, i.CompareReference),
+            ArcComparisonLessThanOrEqualInstruction i => ComparisonRegisters(i.SrcL, i.SrcR, i.Dest, i.LastUseSrcL, i.LastUseSrcR, i.UseDestNext, i.CompareReference),
+            ArcComparisonGreaterThanInstruction i => ComparisonRegisters(i.SrcL, i.SrcR, i.Dest, i.LastUseSrcL, i.LastUseSrcR, i.UseDestNext, i.CompareReference),
+            ArcComparisonGreaterThanOrEqualInstruction i => ComparisonRegisters(i.SrcL, i.SrcR, i.Dest, i.LastUseSrcL, i.LastUseSrcR, i.UseDestNext, i.CompareReference),
             ArcDataLoadInstruction i => [.. LittleEndian(i.TableIndex), .. LittleEndian(i.Dest), Flags(i.LoadAsReference, i.UsageHint)],
             ArcDataInitObjectInstruction i => [.. LittleEndian(i.TypeId), .. LittleEndian(i.Dest), .. LittleEndian(i.Dimension), Flags(i.UsageHint)],
             ArcDataLoadFieldInstruction i => [.. LittleEndian(i.Src), .. LittleEndian(i.Dest), .. LittleEndian(i.FieldId), Flags(i.LastUseSrc, i.UsageHint)],

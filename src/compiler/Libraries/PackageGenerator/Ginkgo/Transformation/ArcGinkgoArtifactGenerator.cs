@@ -29,6 +29,8 @@ public static class ArcGinkgoArtifactGenerator
 
         var symbols = contexts.SelectMany(context => context.ScopeTree.FlattenedNodes)
             .GroupBy(node => node.Id).Select(group => group.First()).OrderBy(n => n.Id).ToList();
+        var symbolPositions = symbols.Select((symbol, index) => (symbol.Id, index))
+            .ToDictionary(pair => pair.Id, pair => pair.index);
         var functions = contexts.SelectMany((unit, unitIndex) => unit.ScopeTree
             .GetNodes<ArcScopeTreeFunctionNodeBase>()
             .Where(f => f.GenerationResult is not null)
@@ -53,7 +55,7 @@ public static class ArcGinkgoArtifactGenerator
         {
             var function = item.Function;
             // Each unit has its own scope copy; emit the copy whose body was generated.
-            symbols[symbols.FindIndex(n => n.Id == function.Id)] = function;
+            symbols[symbolPositions[function.Id]] = function;
             function.EntrypointPos = code.Position;
             code.Write(function.GenerationResult.GeneratedData.ToArray());
             result.SourceInformation.FunctionSources.Add(function.Id, item.Unit.UnitName);
@@ -64,7 +66,7 @@ public static class ArcGinkgoArtifactGenerator
 
         try
         {
-            result.GeneratedData = ArcGinkgoPackageEncoder.Encode(descriptor, symbols,
+            result.GeneratedData = ArcGinkgoPackagePayloadEncoder.Encode(descriptor, symbols,
                 functions.ToDictionary(f => f.Function.Id, f => checked((uint)f.UnitIndex)), contexts, code.ToArray(), compress);
         }
         catch (InvalidDataException exception)
