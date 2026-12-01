@@ -35,10 +35,7 @@ macro_rules! expect {
 
 /// Decode a Ginkgo package without interpreting it as legacy bytecode.
 pub fn decode(stream: &[u8]) -> Result<Package, String> {
-    let mut reader = Reader {
-        bytes: stream,
-        pos: 0,
-    };
+    let mut reader = Reader::new(stream, stream.len());
 
     expect!(reader.take(8)? == GINKGO_MAGIC, "Invalid Ginkgo magic");
 
@@ -63,22 +60,20 @@ pub fn decode(stream: &[u8]) -> Result<Package, String> {
         "Ginkgo uncompressed payload exceeds limit"
     );
 
-    let stored = reader.take(compressed_len)?;
+    let payload_start = reader.pos;
+    reader.take(compressed_len)?;
     expect!(
         reader.pos == stream.len(),
         "Trailing bytes after Ginkgo compressed payload"
     );
 
-    let payload = decompress(method, stored, uncompressed_len)?;
+    let payload = decompress(method, &stream[payload_start..reader.pos], uncompressed_len)?;
 
     decode_payload(&payload)
 }
 
 fn decode_payload(stream: &[u8]) -> Result<Package, String> {
-    let mut reader = Reader {
-        bytes: stream,
-        pos: 0,
-    };
+    let mut reader = Reader::new(stream, stream.len());
 
     let value = reader.u8()?;
     let package_type =
@@ -130,10 +125,7 @@ fn decode_payload(stream: &[u8]) -> Result<Package, String> {
     }
 
     let code = &stream[reader.pos..];
-    let mut code_reader = Reader {
-        bytes: code,
-        pos: 0,
-    };
+    let mut code_reader = Reader::new(code, code.len());
 
     let mut instructions = Vec::new();
     while code_reader.pos < code.len() {

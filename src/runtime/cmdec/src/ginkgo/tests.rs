@@ -156,23 +156,14 @@ fn operands_keep_full_width_signedness_and_flags() {
         if opcode != 0x17 {
             bytes.push(0x1f);
         }
-        let mut reader = Reader {
-            bytes: &bytes,
-            pos: 0,
-        };
+        let mut reader = Reader::new(&bytes[..], bytes.len());
         let i = instruction::decode(&mut reader).unwrap();
         assert_eq!(i.operands, operands);
         assert_eq!(i.flags, if opcode == 0x17 { None } else { Some(0x1f) });
         assert_eq!(reader.pos, bytes.len());
         // Every operand truncation is an error, rather than a panic or partial result.
         for end in 0..bytes.len() {
-            assert!(
-                instruction::decode(&mut Reader {
-                    bytes: &bytes[..end],
-                    pos: 0
-                })
-                .is_err()
-            );
+            assert!(instruction::decode(&mut Reader::new(&bytes[..end], end)).is_err());
         }
     }
 }

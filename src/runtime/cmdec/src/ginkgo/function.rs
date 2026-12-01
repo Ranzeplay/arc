@@ -24,7 +24,7 @@ pub fn validate_functions(package: &Package, code_length: usize) -> Result<(), S
         // Skip external declaration
         if function.code_length == 0 {
             continue;
-        } 
+        }
 
         let end = function
             .code_offset
@@ -36,7 +36,7 @@ pub fn validate_functions(package: &Package, code_length: usize) -> Result<(), S
                 && boundaries.contains(&end),
             format!("Invalid code range for function {}", id)
         );
-        
+
         ranges.push((function.code_offset, end));
         for i in package
             .instructions

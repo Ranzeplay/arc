@@ -5,6 +5,7 @@ pub(super) fn decode(reader: &mut Reader<'_>) -> Result<Instruction, String> {
     use Opcode::*;
     use Operand::*;
     let offset = reader.pos;
+    reader.raw = Some(Vec::new());
     let value = reader.u8()?;
     let opcode = Opcode::from_repr(value).ok_or_else(|| {
         format!(
@@ -59,6 +60,6 @@ pub(super) fn decode(reader: &mut Reader<'_>) -> Result<Instruction, String> {
         opcode,
         operands,
         flags,
-        raw: reader.bytes[offset..reader.pos].to_vec(),
+        raw: reader.raw.take().unwrap(),
     })
 }

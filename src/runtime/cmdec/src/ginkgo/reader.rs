@@ -1,19 +1,41 @@
+use std::io::Read;
+
 pub(super) struct Reader<'a> {
-    pub bytes: &'a [u8],
+    input: Box<dyn Read + 'a>,
+    pub length: usize,
     pub pos: usize,
+    scratch: Vec<u8>,
+    pub raw: Option<Vec<u8>>,
 }
 
 impl<'a> Reader<'a> {
-    pub fn take(&mut self, length: usize) -> Result<&'a [u8], String> {
+    pub fn new(input: impl Read + 'a, length: usize) -> Self {
+        Self {
+            input: Box::new(input),
+            length,
+            pos: 0,
+            scratch: Vec::new(),
+            raw: None,
+        }
+    }
+
+    pub fn take(&mut self, length: usize) -> Result<&[u8], String> {
         let end = self.pos.checked_add(length).ok_or("Byte length overflow")?;
-        let value = self.bytes.get(self.pos..end).ok_or_else(|| {
-            format!(
+        if end > self.length {
+            return Err(format!(
                 "Unexpected end of data at byte {} (need {})",
                 self.pos, length
-            )
-        })?;
+            ));
+        }
+        self.scratch.resize(length, 0);
+        self.input
+            .read_exact(&mut self.scratch)
+            .map_err(|e| format!("Failed to read Ginkgo payload at byte {}: {}", self.pos, e))?;
+        if let Some(raw) = &mut self.raw {
+            raw.extend_from_slice(&self.scratch);
+        }
         self.pos = end;
-        Ok(value)
+        Ok(&self.scratch)
     }
 
     pub fn u8(&mut self) -> Result<u8, String> {
