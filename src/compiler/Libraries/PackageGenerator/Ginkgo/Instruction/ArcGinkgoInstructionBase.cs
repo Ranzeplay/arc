@@ -1,7 +1,7 @@
 using System.Buffers.Binary;
-using Arc.Compiler.PackageGenerator.Base;
-using Arc.Compiler.PackageGenerator.Models.Generation;
-using Arc.Compiler.PackageGenerator.Models.Relocation;
+using Arc.Compiler.PackageGenerator.Common.Base;
+using Arc.Compiler.PackageGenerator.Common.Models.Generation;
+using Arc.Compiler.PackageGenerator.Common.Models.Relocation;
 
 namespace Arc.Compiler.PackageGenerator.Ginkgo.Instruction;
 

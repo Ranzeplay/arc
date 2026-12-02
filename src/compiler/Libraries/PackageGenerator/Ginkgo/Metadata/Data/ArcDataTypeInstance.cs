@@ -1,8 +1,8 @@
 using Arc.Compiler.PackageGenerator.Ginkgo.Interface;
 using Arc.Compiler.PackageGenerator.Ginkgo.Scope;
-using Arc.Compiler.PackageGenerator.Interfaces;
-using Arc.Compiler.PackageGenerator.Models.Descriptors;
-using Arc.Compiler.PackageGenerator.Models.Logging;
+using Arc.Compiler.PackageGenerator.Common.Interfaces;
+using Arc.Compiler.PackageGenerator.Common.Models.Descriptors;
+using Arc.Compiler.PackageGenerator.Common.Models.Logging;
 using Arc.Compiler.SyntaxAnalyzer.Models.Data;
 using Arc.Compiler.SyntaxAnalyzer.Models.Data.DataType;
 using Microsoft.Extensions.Logging;

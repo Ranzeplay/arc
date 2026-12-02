@@ -1,5 +1,5 @@
 ﻿using System.Diagnostics;
-using Arc.Compiler.PackageGenerator.Helpers;
+using Arc.Compiler.PackageGenerator.Common.Helpers;
 
 namespace Arc.Compiler.PackageGenerator.Ginkgo.Scope;
 

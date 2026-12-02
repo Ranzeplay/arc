@@ -2,7 +2,7 @@ using System.Diagnostics;
 using Arc.Compiler.PackageGenerator.Ginkgo.Instruction;
 using Arc.Compiler.PackageGenerator.Ginkgo.Metadata.Data;
 using Arc.Compiler.PackageGenerator.Ginkgo.Transformation;
-using Arc.Compiler.PackageGenerator.Models.Logging;
+using Arc.Compiler.PackageGenerator.Common.Models.Logging;
 using Arc.Compiler.SyntaxAnalyzer.Models.Components;
 using Arc.Compiler.SyntaxAnalyzer.Models.Components.CallChain;
 using Arc.Compiler.SyntaxAnalyzer.Models.Data;

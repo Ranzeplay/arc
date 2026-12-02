@@ -1,6 +1,6 @@
-﻿using Arc.Compiler.PackageGenerator.Models.Descriptors;
-using Arc.Compiler.PackageGenerator.Models.Descriptors.Function;
-using Arc.Compiler.PackageGenerator.Models.Generation;
+﻿using Arc.Compiler.PackageGenerator.Common.Models.Descriptors;
+using Arc.Compiler.PackageGenerator.Common.Models.Descriptors.Function;
+using Arc.Compiler.PackageGenerator.Common.Models.Generation;
 using Arc.Compiler.SyntaxAnalyzer.Interfaces;
 using Arc.Compiler.SyntaxAnalyzer.Models.Components;
 using Arc.Compiler.SyntaxAnalyzer.Models.Expression;
@@ -13,7 +13,7 @@ public abstract class ArcScopeTreeFunctionNodeBase : ArcScopeTreeNodeBase, IArcA
 
     public ArcDataDeclarationDescriptor ReturnValueType { get; set; }
 
-    public Dictionary<Models.Scope.ArcScopeTreeAnnotationNode, IEnumerable<ArcExpression>> Annotations { get; set; } = [];
+    public Dictionary<Common.Models.Scope.ArcScopeTreeAnnotationNode, IEnumerable<ArcExpression>> Annotations { get; set; } = [];
 
     public ArcAccessibility Accessibility { get; set; }
 

@@ -1,6 +1,6 @@
 using Arc.Compiler.PackageGenerator.Ginkgo.Transformation;
-using Arc.Compiler.PackageGenerator.Models.Descriptors;
-using Arc.Compiler.PackageGenerator.Models.Logging;
+using Arc.Compiler.PackageGenerator.Common.Models.Descriptors;
+using Arc.Compiler.PackageGenerator.Common.Models.Logging;
 using Arc.Compiler.SyntaxAnalyzer.Models.Components;
 using Arc.Compiler.SyntaxAnalyzer.Models.Data;
 using Arc.Compiler.SyntaxAnalyzer.Models.Data.DataType;

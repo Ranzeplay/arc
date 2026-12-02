@@ -38,7 +38,7 @@
 	</ItemGroup>
 
 	<ItemGroup>
-	  <Compile Update="Models\Builtin\ArcStdlibSource.Designer.cs">
+	  <Compile Update="Common\Models\Builtin\ArcStdlibSource.Designer.cs">
 	    <DesignTime>True</DesignTime>
 	    <AutoGen>True</AutoGen>
 	    <DependentUpon>ArcStdlibSource.resx</DependentUpon>
@@ -46,7 +46,7 @@
 	</ItemGroup>
 
 	<ItemGroup>
-	  <EmbeddedResource Update="Models\Builtin\ArcStdlibSource.resx">
+	  <EmbeddedResource Update="Common\Models\Builtin\ArcStdlibSource.resx">
 	    <Generator>ResXFileCodeGenerator</Generator>
 	    <LastGenOutput>ArcStdlibSource.Designer.cs</LastGenOutput>
 	  </EmbeddedResource>

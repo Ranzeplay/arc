@@ -1,7 +1,7 @@
 using Arc.Compiler.PackageGenerator.Ginkgo.Encoders;
 using Arc.Compiler.PackageGenerator.Ginkgo.Scope;
-using Arc.Compiler.PackageGenerator.Models.Descriptors;
-using Arc.Compiler.PackageGenerator.Models.Logging;
+using Arc.Compiler.PackageGenerator.Common.Models.Descriptors;
+using Arc.Compiler.PackageGenerator.Common.Models.Logging;
 using Arc.Compiler.PackageGenerator.StdlibSource;
 using Arc.Compiler.SyntaxAnalyzer.Models;
 using Microsoft.Extensions.Logging;

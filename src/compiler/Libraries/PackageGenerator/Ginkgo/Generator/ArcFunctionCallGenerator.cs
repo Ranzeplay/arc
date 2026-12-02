@@ -2,8 +2,8 @@ using Arc.Compiler.PackageGenerator.Ginkgo.Instruction;
 using Arc.Compiler.PackageGenerator.Ginkgo.Metadata.Data;
 using Arc.Compiler.PackageGenerator.Ginkgo.Scope;
 using Arc.Compiler.PackageGenerator.Ginkgo.Transformation;
-using Arc.Compiler.PackageGenerator.Models.Logging;
-using Arc.Compiler.PackageGenerator.Models.Descriptors.Function;
+using Arc.Compiler.PackageGenerator.Common.Models.Logging;
+using Arc.Compiler.PackageGenerator.Common.Models.Descriptors.Function;
 using Arc.Compiler.SyntaxAnalyzer.Models.Function;
 using Microsoft.Extensions.Logging;
 

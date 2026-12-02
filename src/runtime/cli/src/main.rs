@@ -1,7 +1,7 @@
 use crate::command_line_options::Args;
 use crate::dispatcher::cmdec::decode;
 use crate::dispatcher::instruction_set::DecodedPackage;
-use arc_shared::models::options::cmdec_options::CmdecOptions;
+use arc_shared::common::options::cmdec_options::CmdecOptions;
 use clap::Parser;
 use log::{debug, error, info};
 use mimalloc::MiMalloc;

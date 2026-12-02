@@ -1,6 +1,6 @@
-﻿using Arc.Compiler.PackageGenerator.Base;
-using Arc.Compiler.PackageGenerator.Interfaces;
-using Arc.Compiler.PackageGenerator.Models.Builtin;
+﻿using Arc.Compiler.PackageGenerator.Common.Base;
+using Arc.Compiler.PackageGenerator.Common.Interfaces;
+using Arc.Compiler.PackageGenerator.Common.Models.Builtin;
 
 namespace Arc.Compiler.PackageGenerator.Ginkgo.Scope;
 
@@ -12,7 +12,7 @@ public class ArcScopeTreeGenericTypeNode : ArcScopeTreeNodeBase, IArcDataTypePro
 
     public override ArcScopeTreeNodeType NodeType => ArcScopeTreeNodeType.GenericType;
 
-    public Models.Scope.ArcScopeTreeDataTypeNode ConstraintType { get; set; } = ArcPersistentData.BaseTypeScopeTree.GetNodeByName<Models.Scope.ArcScopeTreeDataTypeNode>("any")!;
+    public Common.Models.Scope.ArcScopeTreeDataTypeNode ConstraintType { get; set; } = ArcPersistentData.BaseTypeScopeTree.GetNodeByName<Common.Models.Scope.ArcScopeTreeDataTypeNode>("any")!;
 
     public override string SignatureAddend => "P" + Name;
 

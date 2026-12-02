@@ -1,6 +1,6 @@
-using Arc.Compiler.PackageGenerator.Base;
+using Arc.Compiler.PackageGenerator.Common.Base;
 using Arc.Compiler.PackageGenerator.Ginkgo.Instruction;
-using Arc.Compiler.PackageGenerator.Models.Descriptors;
+using Arc.Compiler.PackageGenerator.Common.Models.Descriptors;
 
 namespace Arc.Compiler.PackageGenerator.Ginkgo.Metadata;
 

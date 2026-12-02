@@ -1,5 +1,5 @@
-using Arc.Compiler.PackageGenerator.Base;
-using Arc.Compiler.PackageGenerator.Interfaces;
+using Arc.Compiler.PackageGenerator.Common.Base;
+using Arc.Compiler.PackageGenerator.Common.Interfaces;
 
 namespace Arc.Compiler.PackageGenerator.Ginkgo.Metadata.Symbol;
 

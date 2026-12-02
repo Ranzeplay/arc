@@ -1,4 +1,4 @@
-using Arc.Compiler.PackageGenerator.Models.Logging;
+using Arc.Compiler.PackageGenerator.Common.Models.Logging;
 using Microsoft.Extensions.Logging;
 
 namespace Arc.Compiler.PackageGenerator.Ginkgo.Transformation;

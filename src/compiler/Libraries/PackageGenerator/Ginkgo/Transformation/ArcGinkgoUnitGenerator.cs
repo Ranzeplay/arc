@@ -1,11 +1,11 @@
 using Arc.Compiler.PackageGenerator.Ginkgo.Generator;
 using Arc.Compiler.PackageGenerator.Ginkgo.Instruction;
 using Arc.Compiler.PackageGenerator.Ginkgo.Scope;
-using Arc.Compiler.PackageGenerator.Models.Intermediate;
-using Arc.Compiler.PackageGenerator.Models.Logging;
+using Arc.Compiler.PackageGenerator.Common.Models.Intermediate;
+using Arc.Compiler.PackageGenerator.Common.Models.Logging;
 using Arc.Compiler.SyntaxAnalyzer.Models.Blocks;
 using Microsoft.Extensions.Logging;
-using Legacy = Arc.Compiler.PackageGenerator.Models.Scope;
+using Legacy = Arc.Compiler.PackageGenerator.Common.Models.Scope;
 
 namespace Arc.Compiler.PackageGenerator.Ginkgo.Transformation;
 
@@ -14,12 +14,12 @@ public static class ArcGinkgoUnitGenerator
 {
     public static (IReadOnlyList<ArcGinkgoUnitGenerationContext> Units, IReadOnlyList<ArcCompilationLogBase> Logs)
         Generate(IEnumerable<Arc.Compiler.SyntaxAnalyzer.Models.ArcCompilationUnit> units,
-            Arc.Compiler.PackageGenerator.Models.Descriptors.ArcPackageDescriptor descriptor,
+            Arc.Compiler.PackageGenerator.Common.Models.Descriptors.ArcPackageDescriptor descriptor,
             IReadOnlyCollection<Arc.Compiler.SyntaxAnalyzer.Models.ArcCompilationUnit>? deferredUnits = null)
     {
         var inputs = units.ToList();
         if (inputs.Count == 0) return ([], []);
-        var (structures, diagnostics) = Arc.Compiler.PackageGenerator.Generators.ArcLayeredScopeTreeGenerator
+        var (structures, diagnostics) = Arc.Compiler.PackageGenerator.Acorn.Generators.ArcLayeredScopeTreeGenerator
             .GenerateUnitStructure(inputs, descriptor);
         var logs = diagnostics.ToList();
         var contexts = new List<ArcGinkgoUnitGenerationContext>();
@@ -92,7 +92,7 @@ public static class ArcGinkgoUnitGenerator
         if (source.Annotations.Keys.Any(a => a.Signature is
             "NArc+NStd+NCompilation+ADeclaratorOnly" or "NArc+NCompilation+ADeclaratorOnly"))
         {
-            target.GenerationResult = new Arc.Compiler.PackageGenerator.Models.Generation.ArcPartialGenerationResult();
+            target.GenerationResult = new Arc.Compiler.PackageGenerator.Common.Models.Generation.ArcPartialGenerationResult();
             return new ArcGinkgoInstructionGenerationResult();
         }
         ArcBlockSequentialExecution body = source switch

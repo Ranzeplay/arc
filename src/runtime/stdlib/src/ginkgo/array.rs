@@ -1,8 +1,8 @@
 use super::ValueRef;
 use arc_ginkgo_stdlib_macros::arc_ginkgo_functions;
 use arc_shared::base_type_id::{INTEGER_TYPE_ID, NONE_TYPE_ID};
-use arc_shared::models::encodings::data_type_enc::{DataTypeEncoding, Mutability};
-use arc_shared::models::execution::data::{DataValue, DataValueType};
+use arc_shared::common::encodings::data_type_enc::{DataTypeEncoding, Mutability};
+use arc_shared::common::execution::data::{DataValue, DataValueType};
 use std::cell::RefCell;
 use std::rc::Rc;
 

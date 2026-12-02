@@ -1,7 +1,7 @@
-﻿using Arc.Compiler.PackageGenerator.Base;
-using Arc.Compiler.PackageGenerator.Interfaces;
-using Arc.Compiler.PackageGenerator.Models.Builtin;
-using Arc.Compiler.PackageGenerator.Models.Intermediate;
+﻿using Arc.Compiler.PackageGenerator.Common.Base;
+using Arc.Compiler.PackageGenerator.Common.Interfaces;
+using Arc.Compiler.PackageGenerator.Common.Models.Builtin;
+using Arc.Compiler.PackageGenerator.Common.Models.Intermediate;
 
 namespace Arc.Compiler.PackageGenerator.Ginkgo.Scope;
 

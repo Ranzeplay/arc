@@ -1,4 +1,4 @@
-﻿using Arc.Compiler.PackageGenerator.Models.Scope;
+﻿using Arc.Compiler.PackageGenerator.Common.Models.Scope;
 using Arc.Compiler.SyntaxAnalyzer.Models.Data;
 using Arc.Compiler.SyntaxAnalyzer.Models.Data.Instant;
 using Arc.Compiler.SyntaxAnalyzer.Models.Expression;

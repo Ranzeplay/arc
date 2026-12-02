@@ -1,8 +1,8 @@
 use crate::base_type_id::{
     BOOLEAN_TYPE_ID, BYTE_TYPE_ID, CHAR_TYPE_ID, DECIMAL_TYPE_ID, INTEGER_TYPE_ID, STRING_TYPE_ID,
 };
-use crate::models::encodings::data_type_enc::{DataTypeEncoding, Mutability};
-use crate::models::execution::data::{DataValue, DataValueType};
+use crate::common::encodings::data_type_enc::{DataTypeEncoding, Mutability};
+use crate::common::execution::data::{DataValue, DataValueType};
 use std::cell::RefCell;
 use std::rc::Rc;
 

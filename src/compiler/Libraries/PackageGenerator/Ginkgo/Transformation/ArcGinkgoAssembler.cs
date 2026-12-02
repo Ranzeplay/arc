@@ -1,4 +1,4 @@
-using Arc.Compiler.PackageGenerator.Models.Generation;
+using Arc.Compiler.PackageGenerator.Common.Models.Generation;
 
 namespace Arc.Compiler.PackageGenerator.Ginkgo.Transformation;
 

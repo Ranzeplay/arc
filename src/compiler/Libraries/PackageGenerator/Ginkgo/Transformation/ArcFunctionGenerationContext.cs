@@ -1,8 +1,8 @@
 using Arc.Compiler.PackageGenerator.Ginkgo.Interface;
 using Arc.Compiler.PackageGenerator.Ginkgo.Metadata.Data;
 using Arc.Compiler.PackageGenerator.Ginkgo.Scope;
-using Arc.Compiler.PackageGenerator.Interfaces;
-using Arc.Compiler.PackageGenerator.Models;
+using Arc.Compiler.PackageGenerator.Common.Interfaces;
+using Arc.Compiler.PackageGenerator.Common.Models;
 
 namespace Arc.Compiler.PackageGenerator.Ginkgo.Transformation;
 

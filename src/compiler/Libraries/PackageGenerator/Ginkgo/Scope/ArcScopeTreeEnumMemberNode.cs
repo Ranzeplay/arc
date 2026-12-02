@@ -11,7 +11,7 @@ public class ArcScopeTreeEnumMemberNode : ArcScopeTreeNodeBase
     
     public override string SignatureAddend => "K" + Name;
     
-    public Dictionary<Models.Scope.ArcScopeTreeAnnotationNode, IEnumerable<ArcExpression>> Annotations { get; set; } = [];
+    public Dictionary<Common.Models.Scope.ArcScopeTreeAnnotationNode, IEnumerable<ArcExpression>> Annotations { get; set; } = [];
     
     public required ArcEnumMember SyntaxTree { get; set; }
 }

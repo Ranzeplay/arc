@@ -4,12 +4,12 @@ pub mod pipeline;
 
 #[cfg(test)]
 mod tests {
+    use arc_shared::common::encodings::data_type_enc::{DataTypeEncoding, Mutability};
+    use arc_shared::common::execution::data::{DataValue, DataValueType};
     use arc_shared::ginkgo::{
         BuiltinType, Declaration, Function, Instruction, Opcode, Operand, Package,
         PackageDescriptor, PackageType,
     };
-    use arc_shared::models::encodings::data_type_enc::{DataTypeEncoding, Mutability};
-    use arc_shared::models::execution::data::{DataValue, DataValueType};
     use std::cell::RefCell;
     use std::collections::BTreeMap;
     use std::rc::Rc;

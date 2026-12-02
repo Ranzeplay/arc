@@ -1,4 +1,4 @@
-﻿using Arc.Compiler.PackageGenerator.Models.Descriptors;
+﻿using Arc.Compiler.PackageGenerator.Common.Models.Descriptors;
 using Microsoft.Extensions.Logging;
 using System.CommandLine;
 

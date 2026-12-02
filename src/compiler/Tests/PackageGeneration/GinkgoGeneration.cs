@@ -1,7 +1,7 @@
 using System.Buffers.Binary;
 using Arc.Compiler.PackageGenerator.Ginkgo.Scope;
 using Arc.Compiler.PackageGenerator.Ginkgo.Transformation;
-using Arc.Compiler.PackageGenerator.Models.Descriptors;
+using Arc.Compiler.PackageGenerator.Common.Models.Descriptors;
 using Arc.Compiler.SyntaxAnalyzer;
 using Arc.Compiler.SyntaxAnalyzer.Models;
 using Microsoft.Extensions.Logging;
@@ -148,11 +148,11 @@ public class GinkgoGeneration
     }
 
     private static (IReadOnlyList<ArcGinkgoUnitGenerationContext> Units,
-        IReadOnlyList<Arc.Compiler.PackageGenerator.Models.Logging.ArcCompilationLogBase> Logs) Generate(string body)
+        IReadOnlyList<Arc.Compiler.PackageGenerator.Common.Models.Logging.ArcCompilationLogBase> Logs) Generate(string body)
         => GenerateSource($"namespace Test {{ public func main(): none {{ {body} }} }}");
 
     private static (IReadOnlyList<ArcGinkgoUnitGenerationContext> Units,
-        IReadOnlyList<Arc.Compiler.PackageGenerator.Models.Logging.ArcCompilationLogBase> Logs) GenerateSource(string text)
+        IReadOnlyList<Arc.Compiler.PackageGenerator.Common.Models.Logging.ArcCompilationLogBase> Logs) GenerateSource(string text)
     {
         using var factory = LoggerFactory.Create(_ => { });
         var logger = factory.CreateLogger<GinkgoGeneration>();

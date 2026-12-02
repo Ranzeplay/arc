@@ -1,9 +1,9 @@
 ﻿using System.Diagnostics;
-using Arc.Compiler.PackageGenerator.Base;
+using Arc.Compiler.PackageGenerator.Common.Base;
 using Arc.Compiler.PackageGenerator.Ginkgo.Interface;
 using Arc.Compiler.PackageGenerator.Ginkgo.Transformation;
-using Arc.Compiler.PackageGenerator.Interfaces;
-using Arc.Compiler.PackageGenerator.Models.Builtin;
+using Arc.Compiler.PackageGenerator.Common.Interfaces;
+using Arc.Compiler.PackageGenerator.Common.Models.Builtin;
 using Arc.Compiler.PackageGenerator.Ginkgo.Scope;
 using Arc.Compiler.SyntaxAnalyzer.Models.Data.DataType;
 using Arc.Compiler.SyntaxAnalyzer.Models.Identifier;

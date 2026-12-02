@@ -1,4 +1,4 @@
-﻿using Arc.Compiler.PackageGenerator.Models.Descriptors;
+﻿using Arc.Compiler.PackageGenerator.Common.Models.Descriptors;
 using Arc.Compiler.SyntaxAnalyzer.Models.Components;
 using Arc.Compiler.SyntaxAnalyzer.Models.Expression;
 
@@ -10,7 +10,7 @@ public class ArcScopeTreeGroupFieldNode : ArcScopeTreeNodeBase
 
     public required ArcDataDeclarationDescriptor DataType { get; set; }
 
-    public Dictionary<Models.Scope.ArcScopeTreeAnnotationNode, IEnumerable<ArcExpression>> Annotations { get; set; } = [];
+    public Dictionary<Common.Models.Scope.ArcScopeTreeAnnotationNode, IEnumerable<ArcExpression>> Annotations { get; set; } = [];
 
     public required ArcAccessibility Accessibility { get; set; }
 

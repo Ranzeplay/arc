@@ -1,5 +1,5 @@
+use arc_shared::common::options::cmdec_options::CmdecOptions;
 use arc_shared::ginkgo::*;
-use arc_shared::models::options::cmdec_options::CmdecOptions;
 use log::info;
 
 pub(crate) fn print(package: &Package, opt: &CmdecOptions, source: Option<&SourceInfo>) {

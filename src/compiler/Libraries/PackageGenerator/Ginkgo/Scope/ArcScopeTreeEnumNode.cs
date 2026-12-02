@@ -13,7 +13,7 @@ public class ArcScopeTreeEnumNode : ArcScopeTreeNodeBase
     
     public required ArcBlockEnum SyntaxTree { get; set; }
     
-    public Dictionary<Models.Scope.ArcScopeTreeAnnotationNode, IEnumerable<ArcExpression>> Annotations { get; set; } = [];
+    public Dictionary<Common.Models.Scope.ArcScopeTreeAnnotationNode, IEnumerable<ArcExpression>> Annotations { get; set; } = [];
     
     public IEnumerable<ArcScopeTreeEnumMemberNode> Members => Children.OfType<ArcScopeTreeEnumMemberNode>();
 }

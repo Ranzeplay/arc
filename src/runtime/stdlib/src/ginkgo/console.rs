@@ -1,6 +1,6 @@
 use super::ValueRef;
 use arc_ginkgo_stdlib_macros::arc_ginkgo_functions;
-use arc_shared::models::execution::data::{DataValue, DataValueType};
+use arc_shared::common::execution::data::{DataValue, DataValueType};
 use std::cell::RefCell;
 use std::io;
 use std::rc::Rc;

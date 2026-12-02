@@ -3,7 +3,7 @@
 mod array;
 mod console;
 
-use arc_shared::models::execution::data::DataValue;
+use arc_shared::common::execution::data::DataValue;
 use std::cell::RefCell;
 use std::rc::Rc;
 

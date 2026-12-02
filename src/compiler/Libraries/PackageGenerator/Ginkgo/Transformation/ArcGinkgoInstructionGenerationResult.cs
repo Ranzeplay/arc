@@ -1,8 +1,8 @@
 using Antlr4.Runtime;
 using Arc.Compiler.PackageGenerator.Ginkgo.Instruction;
 using Arc.Compiler.PackageGenerator.Ginkgo.Metadata.Data;
-using Arc.Compiler.PackageGenerator.Models.Logging;
-using Arc.Compiler.PackageGenerator.Models.Relocation;
+using Arc.Compiler.PackageGenerator.Common.Models.Logging;
+using Arc.Compiler.PackageGenerator.Common.Models.Relocation;
 using Arc.Compiler.SyntaxAnalyzer.Interfaces;
 using Microsoft.Extensions.Logging;
 

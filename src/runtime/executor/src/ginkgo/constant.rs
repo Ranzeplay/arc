@@ -1,4 +1,4 @@
-use arc_shared::{ginkgo::BuiltinType, models::execution::data::DataValueType};
+use arc_shared::{common::execution::data::DataValueType, ginkgo::BuiltinType};
 
 pub(super) fn decode_constant_value(
     type_id: u32,

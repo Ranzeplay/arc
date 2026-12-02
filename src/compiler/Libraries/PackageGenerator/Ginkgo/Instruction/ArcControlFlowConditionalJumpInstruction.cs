@@ -1,4 +1,4 @@
-using Arc.Compiler.PackageGenerator.Models.Relocation;
+using Arc.Compiler.PackageGenerator.Common.Models.Relocation;
 
 namespace Arc.Compiler.PackageGenerator.Ginkgo.Instruction;
 

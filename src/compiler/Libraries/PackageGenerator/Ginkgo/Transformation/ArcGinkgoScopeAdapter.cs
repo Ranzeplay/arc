@@ -1,9 +1,9 @@
 using Arc.Compiler.PackageGenerator.Ginkgo.Scope;
-using Arc.Compiler.PackageGenerator.Models.Intermediate;
-using Arc.Compiler.PackageGenerator.Models.Descriptors;
-using Arc.Compiler.PackageGenerator.Models.Descriptors.Function;
+using Arc.Compiler.PackageGenerator.Common.Models.Intermediate;
+using Arc.Compiler.PackageGenerator.Common.Models.Descriptors;
+using Arc.Compiler.PackageGenerator.Common.Models.Descriptors.Function;
 using Arc.Compiler.SyntaxAnalyzer.Models.Components;
-using Legacy = Arc.Compiler.PackageGenerator.Models.Scope;
+using Legacy = Arc.Compiler.PackageGenerator.Common.Models.Scope;
 
 namespace Arc.Compiler.PackageGenerator.Ginkgo.Transformation;
 

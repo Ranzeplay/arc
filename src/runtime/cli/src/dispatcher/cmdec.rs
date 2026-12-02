@@ -1,5 +1,5 @@
 use super::instruction_set::DecodedPackage;
-use arc_shared::models::options::cmdec_options::CmdecOptions;
+use arc_shared::common::options::cmdec_options::CmdecOptions;
 use log::error;
 use std::path::Path;
 

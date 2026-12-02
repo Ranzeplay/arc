@@ -1,7 +1,7 @@
+use arc_shared::common::encodings::data_type_enc::{DataTypeEncoding, Mutability};
+use arc_shared::common::execution::data::{ComplexDataValue, DataValue, DataValueType};
 use arc_shared::ginkgo::instructions::InstructionType;
 use arc_shared::ginkgo::{BuiltinType, Function, Package, PackageType, Symbol};
-use arc_shared::models::encodings::data_type_enc::{DataTypeEncoding, Mutability};
-use arc_shared::models::execution::data::{ComplexDataValue, DataValue, DataValueType};
 use arc_stdlib::ginkgo::function_by_id;
 use log::error;
 use std::cell::RefCell;
@@ -451,7 +451,7 @@ pub fn exec_func(
                 let DataValueType::Integer(index) = index_value.value else {
                     return Err("st_arr index is not an integer".to_string());
                 };
-                
+
                 let index =
                     usize::try_from(index).map_err(|_| "st_arr index is negative".to_string())?;
                 let mut values = values.borrow_mut();
