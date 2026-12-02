@@ -2,6 +2,24 @@
 @plugin "@tailwindcss/typography";
 @custom-variant dark (&:where(.dark, .dark *));
 
+.shiki,
+.shiki span {
+  color: var(--shiki-light);
+}
+
+.shiki {
+  background-color: var(--shiki-light-bg);
+}
+
+.dark .shiki,
+.dark .shiki span {
+  color: var(--shiki-dark);
+}
+
+.dark .shiki {
+  background-color: var(--shiki-dark-bg);
+}
+
 .arc-highlight { color: #393a34; background-color: #fff; }
 .arc-token-keyword, .arc-token-operator { color: #ab5959; }
 .arc-token-type, .arc-token-namespace { color: #2e8f82; }

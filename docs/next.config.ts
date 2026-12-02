@@ -30,7 +30,8 @@ const withMDX = createMDX({
           themes: {
             light: 'vitesse-light',
             dark: 'vitesse-dark',
-          }
+          },
+          defaultColor: false,
         }
       ],
       'rehype-slug',

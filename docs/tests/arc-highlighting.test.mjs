@@ -69,13 +69,24 @@ test("MDX pipeline highlights Arc and retains other language highlighting", asyn
     await compile(
       '```arc\ncall Print("<>&");\n```\n\n```bash\necho hello\n```',
       {
-        rehypePlugins: [rehypeArc, [rehypeShiki, { theme: "vitesse-light" }]],
+        rehypePlugins: [
+          rehypeArc,
+          [
+            rehypeShiki,
+            {
+              themes: { light: "vitesse-light", dark: "vitesse-dark" },
+              defaultColor: false,
+            },
+          ],
+        ],
       },
     ),
   );
   assert.match(result, /arc-highlight/);
   assert.match(result, /arc-token-function/);
   assert.match(result, /shiki/);
+  assert.match(result, /--shiki-light/);
+  assert.match(result, /--shiki-dark/);
 });
 
 test("all documented Arc fences can be highlighted without losing source", () => {
