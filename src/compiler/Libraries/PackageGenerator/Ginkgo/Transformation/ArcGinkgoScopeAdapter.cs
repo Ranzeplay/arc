@@ -7,7 +7,7 @@ using Legacy = Arc.Compiler.PackageGenerator.Models.Scope;
 
 namespace Arc.Compiler.PackageGenerator.Ginkgo.Transformation;
 
-/// <summary>Reuses resolved declarations while keeping Ginkgo symbols separate from legacy bytecode.</summary>
+/// <summary>Reuses resolved declarations while keeping Ginkgo symbols separate from Acorn bytecode.</summary>
 public static class ArcGinkgoScopeAdapter
 {
     public static ArcGinkgoUnitGenerationContext CreateContext(ArcCompilationUnitStructure structure)

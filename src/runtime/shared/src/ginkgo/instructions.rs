@@ -20,7 +20,7 @@
 //! # Ok::<(), arc_shared::ginkgo::instructions::InstructionConversionError>(())
 //! ```
 //!
-//! Dispatch like the legacy executor, with named operands available in each arm:
+//! Dispatch like the Acorn executor, with named operands available in each arm:
 //!
 //! ```
 //! use arc_shared::ginkgo::{Instruction, Opcode, Operand};
@@ -45,7 +45,7 @@ use std::fmt;
 impl Instruction {
     /// Extract the checked, matchable instruction type without consuming metadata.
     ///
-    /// Unlike the legacy instruction's field, this is fallible because the raw
+    /// Unlike the Acorn instruction's field, this is fallible because the raw
     /// operand list and flags are public and may not match the opcode's layout.
     pub fn instruction_type(&self) -> Result<InstructionType, InstructionConversionError> {
         InstructionType::try_from(self)

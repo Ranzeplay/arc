@@ -8,7 +8,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Arc.Compiler.PackageGenerator.Ginkgo.Generator;
 
-/// <summary>Entry point for lowering a resolved function without changing the legacy package pipeline.</summary>
+/// <summary>Entry point for lowering a resolved function without changing the Acorn package pipeline.</summary>
 public static class ArcGinkgoFunctionGenerator
 {
     public static ArcGinkgoInstructionGenerationResult Generate(

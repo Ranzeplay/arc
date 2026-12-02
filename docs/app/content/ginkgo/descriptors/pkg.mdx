@@ -46,13 +46,13 @@ package version (`i64`), entrypoint function ID (`u32`), data alignment length
 (`u64`), root group table position (`u64`), and region table position (`u64`).
 The last four positions are reserved and zero in Circle's default descriptor;
 tables are read sequentially. The alignment field does not introduce padding.
-The legacy descriptor retains its 64-bit entrypoint ID. The package version is
+The Acorn descriptor retains its 64-bit entrypoint ID. The package version is
 independent of the binary format version. The entrypoint is zero for libraries.
 
 ## Symbol table
 
 Each record starts with a `u32` symbol ID and `u8` kind, followed immediately by
-the payload below. Kind numbers match the original instruction set's symbol
+the payload below. Kind numbers match the original Acorn instruction set's symbol
 tags. Names, signatures, parameter names, source paths, and the compiler's
 scope tree are omitted from execution records.
 

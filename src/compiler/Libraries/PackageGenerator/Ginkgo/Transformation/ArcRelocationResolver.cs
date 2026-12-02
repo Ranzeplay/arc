@@ -54,7 +54,7 @@ public static class ArcRelocationResolver
                     break;
                 }
                 default:
-                    Fail("Ginkgo jumps require function-local addresses, not legacy symbols");
+                    Fail("Ginkgo jumps require function-local addresses, not Acorn symbols");
                     continue;
             }
             if (!boundaries.Contains(destination))

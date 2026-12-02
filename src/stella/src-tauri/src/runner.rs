@@ -685,7 +685,7 @@ mod tests {
             sources: vec![],
             compiler: tool.clone(),
             runtime: tool,
-            format: "legacy".into(),
+            format: "acorn".into(),
             log_level: "Information".into(),
             package_type: "Executable".into(),
             no_std: false,

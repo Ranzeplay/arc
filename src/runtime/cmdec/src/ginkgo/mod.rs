@@ -33,7 +33,7 @@ macro_rules! expect {
     };
 }
 
-/// Decode a Ginkgo package without interpreting it as legacy bytecode.
+/// Decode a Ginkgo package without interpreting it as Acorn bytecode.
 pub fn decode(stream: &[u8]) -> Result<Package, String> {
     let mut reader = Reader::new(stream, stream.len());
 

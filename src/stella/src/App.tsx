@@ -146,8 +146,15 @@ export default function App() {
         const saved = readSaved();
         setDefaults(discovered);
         setWorkspace(saved.workspace || discovered.workspace);
+        const savedProfiles = saved.profiles?.map((savedProfile) => ({
+          ...savedProfile,
+          format:
+            (savedProfile.format as string) === "legacy"
+              ? "acorn"
+              : savedProfile.format,
+        })) as [Profile, Profile] | undefined;
         setProfiles(
-          saved.profiles || [
+          savedProfiles || [
             defaultProfile(discovered),
             defaultProfile(discovered, "Candidate"),
           ],
@@ -470,7 +477,7 @@ export default function App() {
         <span>{filename(profile.source)}</span>
         <span className="workspace-spacer" />
         <span className="format-label">
-          {profile.format === "ginkgo" ? "Ginkgo" : "Legacy"}
+          {profile.format === "ginkgo" ? "Ginkgo" : "Acorn"}
         </span>
         <span className="source-count">
           {sources.length} source {sources.length === 1 ? "file" : "files"}

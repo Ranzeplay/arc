@@ -91,7 +91,7 @@ fn reads_optional_source_information_and_reports_invalid_metadata() {
 
     for bytes in [
         b"invalid".as_slice(),
-        br#"{"instructionSet":"legacy","symbolMapping":{},"functionSources":{}}"#,
+        br#"{"instructionSet":"acorn","symbolMapping":{},"functionSources":{}}"#,
     ] {
         let source = Fixture::new(bytes);
         let output = fixture.run("decode", &["-m", source.0.to_str().unwrap()]);

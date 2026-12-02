@@ -1,7 +1,7 @@
 use arc_shared::ginkgo::{Package as GinkgoPackage, SourceInfo};
 use arc_shared::models::options::cmdec_options::CmdecOptions;
 use arc_shared::models::options::launch_options::LaunchOptions;
-use arc_shared::models::package::Package as LegacyPackage;
+use arc_shared::models::package::Package as AcornPackage;
 use std::path::Path;
 use std::rc::Rc;
 
@@ -22,11 +22,11 @@ trait InstructionSet {
     ) -> Result<i32, String>;
 }
 
-struct LegacyInstructionSet;
+struct AcornInstructionSet;
 struct GinkgoInstructionSet;
 
-impl InstructionSet for LegacyInstructionSet {
-    type Package = LegacyPackage;
+impl InstructionSet for AcornInstructionSet {
+    type Package = AcornPackage;
 
     fn matches(bytes: &[u8]) -> bool {
         bytes.starts_with(&[0x20, 0x24])
@@ -38,7 +38,7 @@ impl InstructionSet for LegacyInstructionSet {
         _source_info_path: Option<&Path>,
     ) -> Result<Self::Package, String> {
         arc_cmdec::Cmdec::decode(bytes, options.clone())
-            .ok_or_else(|| "Failed to decode legacy package".to_string())
+            .ok_or_else(|| "Failed to decode Acorn package".to_string())
     }
 
     fn execute(
@@ -95,7 +95,7 @@ impl InstructionSet for GinkgoInstructionSet {
 }
 
 pub enum DecodedPackage {
-    Legacy(LegacyPackage),
+    Acorn(AcornPackage),
     Ginkgo(GinkgoPackage),
 }
 
@@ -109,16 +109,16 @@ impl DecodedPackage {
             return GinkgoInstructionSet::decode(bytes, options, source_info_path)
                 .map(Self::Ginkgo);
         }
-        if LegacyInstructionSet::matches(bytes) {
-            return LegacyInstructionSet::decode(bytes, options, source_info_path)
-                .map(Self::Legacy);
+        if AcornInstructionSet::matches(bytes) {
+            return AcornInstructionSet::decode(bytes, options, source_info_path)
+                .map(Self::Acorn);
         }
         Err("Unrecognized package format".to_string())
     }
 
     pub fn execute(&self, repeat: u32, args: Vec<String>, verbose: bool) -> Result<i32, String> {
         match self {
-            Self::Legacy(package) => LegacyInstructionSet::execute(package, repeat, args, verbose),
+            Self::Acorn(package) => AcornInstructionSet::execute(package, repeat, args, verbose),
             Self::Ginkgo(package) => GinkgoInstructionSet::execute(package, repeat, args, verbose),
         }
     }

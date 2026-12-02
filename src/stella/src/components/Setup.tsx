@@ -399,7 +399,7 @@ export default function Setup({
                 patch({ format: e.target.value as Profile["format"] })
               }
             >
-              <option value="legacy">Legacy</option>
+              <option value="acorn">Acorn</option>
               <option value="ginkgo">Ginkgo</option>
             </Select>
           </Field>

@@ -5,7 +5,7 @@ title: 'Draft binary encoding'
 This page defines the current compiler's draft wire convention for the
 [Ginkgo instruction set](/ginkgo/instructions). It supplements the instruction
 semantics; it is not a finalized runtime ABI. Runtime cmdec decodes these
-instructions; the executor still supports only the legacy instruction set.
+instructions; the executor still supports only the Acorn instruction set.
 
 Each instruction starts with its one-byte opcode, followed by operands in the
 order shown on its instruction page. There is no padding. Multi-byte values use
@@ -90,7 +90,7 @@ Concatenating functions into an artifact does not change their jump addresses.
 An absolute relocation supplies a function-local byte address. A relative
 relocation is measured from the end of the instruction containing the operand.
 Labels identify the start of an emitted `lbl` instruction. Label metadata adds
-no bytes. Missing or duplicate labels, invalid targets, and legacy symbol
+no bytes. Missing or duplicate labels, invalid targets, and Acorn symbol
 relocations cause assembly diagnostics and no usable code.
 
 Control-flow generation uses the shared `ArcRelocationLabel` and

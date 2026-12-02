@@ -37,7 +37,7 @@ mod tests {
     }
 
     #[test]
-    fn decodes_legacy_opcodes_with_their_original_names_and_lengths() {
+    fn decodes_acorn_opcodes_with_their_original_names_and_lengths() {
         let package = empty_package();
         let names = [
             "Decl", "PushI", "PushC", "PushS", "PopD", "PopS", "Add", "Sub", "Mul", "Div", "Mod",
@@ -59,7 +59,7 @@ mod tests {
                 assert!(decoded.is_none(), "reserved opcode {opcode:#x}");
                 continue;
             }
-            let (instruction, length) = decoded.expect("registered legacy opcode");
+            let (instruction, length) = decoded.expect("registered Acorn opcode");
             assert_eq!(instruction.as_ref(), *expected_name, "opcode {opcode:#x}");
             let expected_length = match opcode {
                 0x01 | 0x36 => 21,

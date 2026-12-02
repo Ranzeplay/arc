@@ -20,7 +20,7 @@ export interface Profile {
   source: string;
   compiler: Tool;
   runtime: Tool;
-  format: "legacy" | "ginkgo";
+  format: "acorn" | "ginkgo";
   logLevel: string;
   packageType: string;
   noStd: boolean;
@@ -104,7 +104,7 @@ export function defaultProfile(defaults: Defaults, name = "Baseline"): Profile {
       buildArgs: [],
       extraArgs: [],
     },
-    format: "legacy",
+    format: "acorn",
     logLevel: "Information",
     packageType: "Executable",
     noStd: false,
