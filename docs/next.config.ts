@@ -5,6 +5,13 @@ import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
   output: 'export',
+  turbopack: {
+    root: path.resolve(__dirname),
+  },
+  experimental: {
+    // Cached module IDs can retain a previously inferred workspace root.
+    turbopackFileSystemCacheForDev: false,
+  },
   pageExtensions: ['js', 'jsx', 'md', 'mdx', 'ts', 'tsx'],
   env: {
     NEXT_PUBLIC_COMMIT_HASH: cp.execSync('git rev-parse --short HEAD').toString().trim(),
