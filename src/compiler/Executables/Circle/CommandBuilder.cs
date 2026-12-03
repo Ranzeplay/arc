@@ -84,10 +84,21 @@ namespace Arc.Compiler.Circle
 
             command.SetAction(pr =>
             {
-                return CommandHandler.HandleCommand(pr.GetValue(inputArgument) ?? [], pr.GetValue(outputOption) ?? "",
-                    pr.GetValue(packageTypeOption),
-                    pr.GetValue(noStdOption),
-                    pr.GetValue(logLevelOption), pr.GetValue(withSourceInfoOption), pr.GetValue(dryRun), pr.GetValue(ginkgoOption), pr.GetValue(compressOption));
+                var options = new CircleCommandOptions
+                {
+                    Inputs = pr.GetValue(inputArgument) ?? [],
+                    Output = pr.GetValue(outputOption) ?? "",
+                    PackageType = pr.GetValue(packageTypeOption),
+                    NoStd = pr.GetValue(noStdOption),
+                    LogLevel = pr.GetValue(logLevelOption),
+                    SourceInfoPath = pr.GetValue(withSourceInfoOption),
+                    DryRun = pr.GetValue(dryRun),
+                    Compress = pr.GetValue(compressOption),
+                };
+                CircleCommand command = pr.GetValue(ginkgoOption)
+                    ? new GinkgoCommand(options)
+                    : new AcornCommand(options);
+                return CommandHandler.HandleCommand(command);
             });
             return command;
         }

@@ -17,7 +17,7 @@ namespace Arc.Compiler.PackageGenerator.Acorn.Models
 {
     public class ArcGeneratorContext
     {
-        public ArcScopeTree GlobalScopeTree { get; set; }
+        public required ArcScopeTree GlobalScopeTree { get; set; }
 
         public List<byte> GeneratedData { get; set; } = [];
 
@@ -31,7 +31,7 @@ namespace Arc.Compiler.PackageGenerator.Acorn.Models
 
         public List<ArcConstant> Constants { get; } = [];
 
-        public required ILogger Logger { get; set; }
+        public required ILogger Logger { get; init; }
 
         public List<ArcCompilationLogBase> Logs { get; set; } = [];
 
