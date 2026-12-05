@@ -2,7 +2,7 @@
 title: 'Data'
 ---
 
-See [Draft binary encoding](/ginkgo/instructions/encoding) for operand widths and
+See [Draft binary encoding](/reference/instructions/encoding) for operand widths and
 flag bits. Overloaded operators describe intended semantics; the current Ginkgo
 generator does not resolve operator overloads.
 
@@ -87,7 +87,7 @@ init_obj type_idx, dest, dim, flags
 Allocates an object of type symbol ID `type_idx` with dimension `dim` into
 register `dest`. The type operand is a symbol ID, not a symbol table position.
 Allocation alone does not invoke a constructor; supported group construction
-emits a separate lifecycle call. See [Compiler support](/ginkgo/implementation).
+emits a separate lifecycle call. See [Compiler support](/reference/implementation).
 
 ## Flags
 

@@ -27,7 +27,7 @@ generated only when called by user code, including transitive calls. Unsupported
 unused library bodies do not block compilation; unsupported called bodies still
 produce diagnostics. All supplied user function bodies are checked.
 
-The output is a [self-contained binary artifact](/ginkgo/descriptors/pkg), using
+The output is a [self-contained binary artifact](/reference/descriptors/pkg), using
 the original order: descriptor, symbol table, constant table, then instructions.
 The current draft loads all literals from typed constant pools through a single `ld`.
 Runtime cmdec can decode Ginkgo packages, and `execute` runs executable packages
@@ -139,7 +139,7 @@ construction with no arguments. `init_obj` alone does not invoke a constructor.
 
 Instruction pages describe intended semantics. References to overloaded operators,
 virtual invocation, deep cloning, or reference loads do not claim those runtime
-features have been implemented. See the [encoding notes](/ginkgo/instructions/encoding)
+features have been implemented. See the [encoding notes](/reference/instructions/encoding)
 for currently unspecified flag combinations and reference ordering.
 
 Encoding, generation, and artifact regression tests are provided under

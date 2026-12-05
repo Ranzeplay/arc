@@ -1,5 +1,22 @@
 ---
-title: References
+title: Ginkgo Reference
 ---
 
-Under construction.
+Ginkgo is Arc's current instruction set and the focus of ongoing development.
+This reference covers its compiler support, instruction semantics, draft binary
+encoding, and package format.
+
+Circle selects the Ginkgo generator with `--ginkgo`. Start with
+[Compiler support](/reference/implementation), browse the
+[instruction reference](/reference/instructions), or read the
+[draft package descriptor](/reference/descriptors/pkg).
+
+This branch adds the Ginkgo compiler path, version 2 binary packages with
+optional Zstandard compression, runtime decoding, and execution for executable
+packages. The executor rejects library packages. The package format and runtime
+semantics remain drafts, and the final runtime metadata ABI is not settled.
+
+<div className="my-6 rounded-lg border border-amber-400/60 bg-amber-50 p-4 text-amber-950 dark:border-amber-500/40 dark:bg-amber-950/30 dark:text-amber-100">
+  Looking for the previous instruction set? Browse the [Acorn legacy
+  reference](/acorn).
+</div>

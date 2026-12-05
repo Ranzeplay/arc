@@ -93,9 +93,15 @@ export default function Home() {
       <div className="bg-orange-200 outline outline-orange-500/50 rounded-md p-3 flex flex-row gap-x-2 items-center mt-4 shadow-md">
         <Split size={16} className="text-orange-800 font-bold" />
         <p className="text-orange-900">
-          We are currently overhauling the instruction set,
-          breaking changes may happen frequently.
-          Please check <Link href="/ginkgo" className="underline hover:text-orange-900 font-bold">here</Link> for more details.
+          We are currently overhauling the instruction set, breaking changes may
+          happen frequently. Please check{" "}
+          <Link
+            href="/reference"
+            className="underline hover:text-orange-900 font-bold"
+          >
+            here
+          </Link>{" "}
+          for more details.
         </p>
       </div>
     </main>

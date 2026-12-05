@@ -3,7 +3,7 @@ title: 'Draft binary encoding'
 ---
 
 This page defines the current compiler's draft wire convention for the
-[Ginkgo instruction set](/ginkgo/instructions). It supplements the instruction
+[Ginkgo instruction set](/reference/instructions). It supplements the instruction
 semantics; it is not a finalized runtime ABI. Runtime cmdec decodes these
 instructions, and the runtime CLI can execute Ginkgo executable packages.
 Library packages cannot be executed, and some instruction flag combinations
@@ -30,7 +30,7 @@ All literals use typed constants: integers have signed 64-bit payloads and
 decimals have IEEE 754 binary64 payloads. The current draft uses a single `ld` opcode
 (`0x1C`); the former immediate-load opcodes `0x1D` and `0x1E` are unassigned.
 
-The [package metadata](/ginkgo/descriptors/pkg) also uses unsigned 32-bit
+The [package metadata](/reference/descriptors/pkg) also uses unsigned 32-bit
 entrypoint function IDs, table counts, and ID-list lengths.
 
 ## Flag bits

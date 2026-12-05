@@ -5,13 +5,13 @@ title: 'Symbol table'
 # Overview
 
 The binary symbol kinds below match Circle's current [version 2
-artifact](/ginkgo/descriptors/pkg). The runtime CLI can execute Ginkgo
-executable packages; see [Compiler support](/ginkgo/implementation) for the
+artifact](/reference/descriptors/pkg). The runtime CLI can execute Ginkgo
+executable packages; see [Compiler support](/reference/implementation) for the
 current runtime and source-lowering limits.
 
 The symbol table starts with a `u32` record count. Each record contains a `u32`
 symbol ID, a `u8` kind, and the corresponding payload, with no padding. Symbol
-IDs are not positions in the table. See [Payload](/ginkgo/symbol/payload) for
+IDs are not positions in the table. See [Payload](/reference/symbol/payload) for
 record layouts.
 
 # Symbol types
