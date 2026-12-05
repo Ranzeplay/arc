@@ -4,6 +4,7 @@ import test from "node:test";
 import { compile } from "@mdx-js/mdx";
 import rehypeShiki from "@shikijs/rehype";
 import rehypeArc, { tokenizeArc } from "../plugins/rehype-arc.mjs";
+import { docLanguages, docThemes } from "../plugins/shiki-config.mjs";
 
 test("grammar tokens and parser contexts classify Arc programs", () => {
   const source = `link Std::Console;
@@ -67,14 +68,15 @@ test("partial declarations, statements, and legacy syntax remain lossless", () =
 test("MDX pipeline highlights Arc and retains other language highlighting", async () => {
   const result = String(
     await compile(
-      '```arc\ncall Print("<>&");\n```\n\n```bash\necho hello\n```',
+      '```arc\ncall Print("<>&");\n```\n\n```bash\necho hello\n```\n\n```antlr\nlexer grammar Sample;\nTOKEN: [a-z]+ -> skip;\n```',
       {
         rehypePlugins: [
           rehypeArc,
           [
             rehypeShiki,
             {
-              themes: { light: "vitesse-light", dark: "vitesse-dark" },
+              themes: docThemes,
+              langs: docLanguages,
               defaultColor: false,
             },
           ],
@@ -87,6 +89,9 @@ test("MDX pipeline highlights Arc and retains other language highlighting", asyn
   assert.match(result, /shiki/);
   assert.match(result, /--shiki-light/);
   assert.match(result, /--shiki-dark/);
+  assert.match(result, /lexer/);
+  assert.match(result, /TOKEN/);
+  assert.equal((result.match(/className: "shiki/g) ?? []).length, 2);
 });
 
 test("all documented Arc fences can be highlighted without losing source", () => {
