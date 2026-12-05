@@ -1,6 +1,8 @@
 /** biome-ignore-all lint/suspicious/noImplicitAnyLet: The code is organized */
 import path from "node:path";
+import { evaluate } from "@mdx-js/mdx";
 import type { Metadata } from "next";
+import * as jsxRuntime from "react/jsx-runtime";
 import RouteRedirect from "@/app/components/routeRedirect";
 import NotFound from "@/app/not-found";
 import Breadcrumb from "../components/breadcrumb";
@@ -134,6 +136,10 @@ export default async function Page({
   const currentNode = path.at(-1) || rootNode;
   path = [rootNode, ...path];
   const breadcrumbPath = path.slice(0, -1);
+  const CatalogContent =
+    !currentNode.hasContent && currentNode.children?.length
+      ? await createCatalogContent(currentNode.children)
+      : undefined;
 
   return (
     <main className="flex flex-row divide-x divide-neutral-200 dark:divide-neutral-800 flex-1 h-full">
@@ -142,7 +148,7 @@ export default async function Page({
         rootNode={rootNode}
         currentPath={`/${slugPath}`}
       />
-      <div className="prose dark:prose-invert p-8 overflow-y-auto grow w-full max-w-full">
+      <div className="prose dark:prose-invert p-8 overflow-y-auto grow w-full max-w-4xl mx-auto">
         {breadcrumbPath.length > 1 && <Breadcrumb path={breadcrumbPath} />}
         <h1 className="font-serif mt-3 mb-1!">{currentNode.title}</h1>
         <p
@@ -152,9 +158,25 @@ export default async function Page({
         </p>
         <div className="w-full h-px bg-neutral-300 dark:bg-neutral-700 my-4" />
         <Content />
+        {CatalogContent && <CatalogContent />}
       </div>
     </main>
   );
+}
+
+async function createCatalogContent(children: TreeNode[]) {
+  const items = children
+    .map(({ title, path }) => {
+      const label = title
+        .replaceAll("\\", "\\\\")
+        .replaceAll("[", "\\[")
+        .replaceAll("]", "\\]");
+      return `- [${label}](${path})`;
+    })
+    .join("\n");
+  const source = `## Contents\n\n${items}\n`;
+  const { default: CatalogContent } = await evaluate(source, jsxRuntime);
+  return CatalogContent;
 }
 
 function findCurrentNodePath(
