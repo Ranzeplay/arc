@@ -11,6 +11,7 @@ members = [
     "macros/manual_function_id",
     "macros/ginkgo_stdlib",
     "macros/instruction_factory",
+    "jit/shared", "jit/arch/aarch64",
     "tests",
 ]
 
