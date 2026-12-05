@@ -142,7 +142,7 @@ export default async function Page({
       : undefined;
 
   return (
-    <main className="flex flex-row divide-x divide-neutral-200 dark:divide-neutral-800 flex-1 h-full">
+    <main className="flex flex-row flex-1 h-full">
       <ResizableSidebar
         toc={toc}
         rootNode={rootNode}

@@ -45,6 +45,19 @@ export default function ResizableSidebar({
   const [tocHeight, setTocHeight] = useState(240);
   const hasToc = toc.length > 0;
 
+  useEffect(() => {
+    document.documentElement.style.setProperty(
+      "--docs-sidebar-width",
+      `${sidebarWidth}px`,
+    );
+  }, [sidebarWidth]);
+
+  useEffect(() => {
+    return () => {
+      document.documentElement.style.removeProperty("--docs-sidebar-width");
+    };
+  }, []);
+
   const handleMouseMove = useCallback((event: MouseEvent) => {
     if (dragState.current.type === "sidebar") {
       const nextWidth = clamp(
@@ -106,43 +119,50 @@ export default function ResizableSidebar({
   }, [handleMouseMove, handleMouseUp]);
 
   return (
-    <div
-      ref={sidebarRef}
-      className="sticky top-14 h-[calc(100vh-3.5rem)] p-8 shadow flex flex-col gap-y-5 overflow-hidden relative flex-none"
-      style={{ width: sidebarWidth }}
-    >
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <Directory node={rootNode} currentPath={currentPath} />
-      </div>
-      {hasToc && (
-        <>
-          {/* biome-ignore lint/a11y/noStaticElementInteractions: This visual handle resizes the ToC panel. */}
-          <div
-            className="relative cursor-row-resize"
-            onMouseDown={(event) => startResize(event, "toc")}
-          >
-            <div
-              aria-hidden="true"
-              className="w-full h-px bg-neutral-300 dark:bg-neutral-700"
-            />
-            <div
-              aria-hidden="true"
-              className="absolute inset-x-0 -top-2 h-4 cursor-row-resize"
-            />
-          </div>
-          <div
-            className="min-h-0 overflow-y-auto"
-            style={{ height: tocHeight, minHeight: `${MIN_TOC_HEIGHT}px` }}
-          >
-            <TableOfContents toc={toc} />
-          </div>
-        </>
-      )}
-      {/* biome-ignore lint/a11y/noStaticElementInteractions: This visual handle resizes the sidebar. */}
+    <>
       <div
-        className="absolute -right-1 top-0 h-full w-1 cursor-col-resize bg-neutral-200/70 dark:bg-neutral-800/70"
-        onMouseDown={(event) => startResize(event, "sidebar")}
+        aria-hidden="true"
+        className="flex-none"
+        style={{ width: sidebarWidth }}
       />
-    </div>
+      <aside
+        ref={sidebarRef}
+        className="fixed left-0 top-14 z-40 h-[calc(100vh-3.5rem)] border-r border-neutral-200 p-8 shadow flex flex-col gap-y-5 overflow-hidden dark:border-neutral-800"
+        style={{ width: sidebarWidth }}
+      >
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <Directory node={rootNode} currentPath={currentPath} />
+        </div>
+        {hasToc && (
+          <>
+            {/* biome-ignore lint/a11y/noStaticElementInteractions: This visual handle resizes the ToC panel. */}
+            <div
+              className="relative cursor-row-resize"
+              onMouseDown={(event) => startResize(event, "toc")}
+            >
+              <div
+                aria-hidden="true"
+                className="w-full h-px bg-neutral-300 dark:bg-neutral-700"
+              />
+              <div
+                aria-hidden="true"
+                className="absolute inset-x-0 -top-2 h-4 cursor-row-resize"
+              />
+            </div>
+            <div
+              className="min-h-0 overflow-y-auto"
+              style={{ height: tocHeight, minHeight: `${MIN_TOC_HEIGHT}px` }}
+            >
+              <TableOfContents toc={toc} />
+            </div>
+          </>
+        )}
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: This visual handle resizes the sidebar. */}
+        <div
+          className="absolute -right-1 top-0 h-full w-1 cursor-col-resize bg-neutral-200/70 dark:bg-neutral-800/70"
+          onMouseDown={(event) => startResize(event, "sidebar")}
+        />
+      </aside>
+    </>
   );
 }
