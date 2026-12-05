@@ -16,6 +16,8 @@ type ResizableSidebarProps = {
 const MIN_SIDEBAR_WIDTH = 224; // 14rem
 const MAX_SIDEBAR_WIDTH = 576; // 36rem
 const MIN_TOC_HEIGHT = 96; // 6rem
+const SIDEBAR_WIDTH_KEY = "arc-docs-sidebar-width";
+const TOC_HEIGHT_KEY = "arc-docs-toc-height";
 
 function clamp(value: number, min: number, max: number) {
   return Math.min(Math.max(value, min), max);
@@ -43,7 +45,51 @@ export default function ResizableSidebar({
 
   const [sidebarWidth, setSidebarWidth] = useState(320);
   const [tocHeight, setTocHeight] = useState(240);
+  const sidebarWidthRef = useRef(sidebarWidth);
+  const tocHeightRef = useRef(tocHeight);
   const hasToc = toc.length > 0;
+
+  useEffect(() => {
+    const readSavedSize = (
+      key: string,
+      fallback: number,
+      min: number,
+      max: number,
+    ) => {
+      try {
+        const value = Number(localStorage.getItem(key));
+        return Number.isFinite(value) && value > 0
+          ? clamp(value, min, max)
+          : fallback;
+      } catch {
+        return fallback;
+      }
+    };
+
+    const width = readSavedSize(
+      SIDEBAR_WIDTH_KEY,
+      320,
+      MIN_SIDEBAR_WIDTH,
+      MAX_SIDEBAR_WIDTH,
+    );
+    const sidebarHeight =
+      sidebarRef.current?.clientHeight ?? window.innerHeight;
+    const maxTocHeight = Math.max(
+      MIN_TOC_HEIGHT,
+      Math.floor(sidebarHeight * 0.7),
+    );
+    const height = readSavedSize(
+      TOC_HEIGHT_KEY,
+      240,
+      MIN_TOC_HEIGHT,
+      maxTocHeight,
+    );
+
+    sidebarWidthRef.current = width;
+    tocHeightRef.current = height;
+    setSidebarWidth(width);
+    setTocHeight(height);
+  }, []);
 
   useEffect(() => {
     document.documentElement.style.setProperty(
@@ -67,6 +113,7 @@ export default function ResizableSidebar({
         MAX_SIDEBAR_WIDTH,
       );
       setSidebarWidth(nextWidth);
+      sidebarWidthRef.current = nextWidth;
       return;
     }
 
@@ -83,11 +130,18 @@ export default function ResizableSidebar({
         maxTocHeight,
       );
       setTocHeight(nextHeight);
+      tocHeightRef.current = nextHeight;
     }
   }, []);
 
   const handleMouseUp = useCallback(() => {
     dragState.current.type = null;
+    try {
+      localStorage.setItem(SIDEBAR_WIDTH_KEY, String(sidebarWidthRef.current));
+      localStorage.setItem(TOC_HEIGHT_KEY, String(tocHeightRef.current));
+    } catch {
+      // Resizing still works when browser storage is unavailable.
+    }
     window.removeEventListener("mousemove", handleMouseMove);
     window.removeEventListener("mouseup", handleMouseUp);
   }, [handleMouseMove]);
