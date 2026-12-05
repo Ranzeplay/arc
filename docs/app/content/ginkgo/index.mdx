@@ -12,4 +12,8 @@ Circle selects the Ginkgo generator with `--ginkgo`. See
 [Instructions](/ginkgo/instructions) for instruction semantics, and
 [Draft binary encoding](/ginkgo/instructions/encoding) for the current wire format.
 The [package descriptor](/ginkgo/descriptors/pkg) documents the draft compiler
-artifact. Runtime execution and the final runtime metadata ABI remain unfinished.
+artifact. This branch adds the `--ginkgo` compiler path, version 2 binary
+packages with optional Zstandard compression, Ginkgo decoding in the runtime
+CLI, and an executor path for Ginkgo executable packages. The executor rejects
+library packages, and the package format and runtime semantics remain drafts;
+the final runtime metadata ABI is not settled.

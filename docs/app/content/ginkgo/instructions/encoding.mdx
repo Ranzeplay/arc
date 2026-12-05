@@ -5,7 +5,9 @@ title: 'Draft binary encoding'
 This page defines the current compiler's draft wire convention for the
 [Ginkgo instruction set](/ginkgo/instructions). It supplements the instruction
 semantics; it is not a finalized runtime ABI. Runtime cmdec decodes these
-instructions; the executor still supports only the Acorn instruction set.
+instructions, and the runtime CLI can execute Ginkgo executable packages.
+Library packages cannot be executed, and some instruction flag combinations
+and runtime semantics remain unspecified.
 
 Each instruction starts with its one-byte opcode, followed by operands in the
 order shown on its instruction page. There is no padding. Multi-byte values use
@@ -18,7 +20,7 @@ when its value is zero.
 | Dimension (`dim`) | Unsigned 16-bit |
 | Function, type or field symbol ID | Unsigned 32-bit |
 | Constant entry index (`ld`) | Unsigned 32-bit |
-| Jump target | Signed 64-bit function-local byte address |
+| Jump target | Signed 16-bit instruction-count displacement |
 | Flags | Unsigned 8-bit |
 
 Symbol operands are IDs, not positions in the serialized symbol table. Constant
@@ -81,14 +83,13 @@ Lengths include the opcode and all operands, in bytes.
 
 ## Jump relocation
 
-The assembler resolves labels and writes signed 16-bit instruction-count
-displacements into jump operands. The count is relative to the instruction
-after the jump. Destinations must be instruction starts in the same function;
-the end of a function and bytes inside operands are invalid destinations.
-Concatenating functions into an artifact does not change their jump addresses.
+The assembler resolves labels to signed 16-bit instruction-count displacements
+relative to the instruction after the jump. Destinations must be instruction
+starts in the same function; the end of a function and bytes inside operands
+are invalid destinations. Displacements outside the signed 16-bit range
+produce a compilation diagnostic. Concatenating functions into an artifact
+does not change their jump targets.
 
-An absolute relocation supplies a function-local byte address. A relative
-relocation is measured from the end of the instruction containing the operand.
 Labels identify the start of an emitted `lbl` instruction. Label metadata adds
 no bytes. Missing or duplicate labels, invalid targets, and Acorn symbol
 relocations cause assembly diagnostics and no usable code.

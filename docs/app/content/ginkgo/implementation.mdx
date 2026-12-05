@@ -29,9 +29,11 @@ produce diagnostics. All supplied user function bodies are checked.
 
 The output is a [self-contained binary artifact](/ginkgo/descriptors/pkg), using
 the original order: descriptor, symbol table, constant table, then instructions.
-The current draft loads all literals from typed constant pools through a single `ld`. The
-runtime cmdec can decode it; the Rust executor cannot execute it. Encoding an instruction does not imply
-runtime support or source-language lowering for every use of that instruction.
+The current draft loads all literals from typed constant pools through a single `ld`.
+Runtime cmdec can decode Ginkgo packages, and `execute` runs executable packages
+through the Ginkgo instruction pipeline; library packages cannot be executed.
+Encoding an instruction does not imply source-language lowering for every use
+of that instruction, and the package format and runtime contract remain drafts.
 
 ## Runtime decoding
 

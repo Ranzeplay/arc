@@ -19,10 +19,9 @@ and names that instruction's start address.
 jmp target
 ```
 
-Performs an unconditional jump to `target`.
-
-`target` is a signed 64-bit function-local byte address, validated against
-instruction boundaries. It is not an instruction index or package address.
+Performs an unconditional jump by the signed 16-bit instruction-count
+displacement in `target`. The displacement is relative to the instruction
+after `jmp`; its destination must be an instruction start in the same function.
 See [relocation rules](/ginkgo/instructions/encoding).
 
 # Conditional Jump
@@ -32,7 +31,8 @@ cjp condition, target, flags
 ```
 
 Performs a jump to `target` when the selected condition holds for register
-`condition`. Targets use the same addressing as `jmp`.
+`condition`. Targets use the same signed 16-bit instruction-count displacement
+as `jmp`.
 
 ## Conditions
 

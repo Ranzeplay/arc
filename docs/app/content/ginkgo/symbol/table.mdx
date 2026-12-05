@@ -5,7 +5,9 @@ title: 'Symbol table'
 # Overview
 
 The binary symbol kinds below match Circle's current [version 2
-artifact](/ginkgo/descriptors/pkg). Runtime execution remains unsupported.
+artifact](/ginkgo/descriptors/pkg). The runtime CLI can execute Ginkgo
+executable packages; see [Compiler support](/ginkgo/implementation) for the
+current runtime and source-lowering limits.
 
 The symbol table starts with a `u32` record count. Each record contains a `u32`
 symbol ID, a `u8` kind, and the corresponding payload, with no padding. Symbol

@@ -8,8 +8,9 @@ title: 'Package descriptor'
 or source-information file is required to interpret its execution metadata.
 This format is still under development and may change without a version bump.
 All literals are loaded through the typed constant pool. Version 2 replaces the
-draft version 1 JSON representation. The existing Rust executor does not yet
-execute Ginkgo packages.
+draft version 1 JSON representation. The runtime CLI can execute Ginkgo
+executable packages through the current Ginkgo pipeline; library packages
+cannot be executed. The package format and runtime semantics remain drafts.
 
 The version 2 header specifies whether the payload is uncompressed (method 0,
 the default) or a single Zstandard frame (method 1, selected with `--compress`).
