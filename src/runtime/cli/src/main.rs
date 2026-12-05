@@ -1,13 +1,11 @@
 use crate::command_line_options::Args;
-use crate::dispatcher::cmdec::call_cmdec_decoder;
-use crate::dispatcher::execute::execute;
+use crate::dispatcher::cmdec::decode;
+use crate::dispatcher::instruction_set::DecodedPackage;
+use arc_shared::common::options::cmdec_options::CmdecOptions;
 use clap::Parser;
 use log::{debug, error, info};
-use std::process::exit;
-use std::rc::Rc;
 use mimalloc::MiMalloc;
-use arc_shared::models::options::cmdec_options::CmdecOptions;
-use arc_shared::models::options::launch_options::LaunchOptions;
+use std::process::exit;
 
 mod command_line_options;
 mod dispatcher;
@@ -41,10 +39,19 @@ fn main() {
                     print_raw_bytes: decode_command.raw,
                     verbose: args.verbose,
                 };
-                call_cmdec_decoder(opt);
+                if !decode(opt, decode_command.source_info.as_deref()) {
+                    exit(1);
+                }
             }
             command_line_options::Subcommands::Execute(execute_command) => {
                 debug!("Executing package");
+                let bytes = match std::fs::read(&execute_command.path) {
+                    Ok(bytes) => bytes,
+                    Err(err) => {
+                        error!("Failed to read {}: {}", execute_command.path.display(), err);
+                        exit(1);
+                    }
+                };
                 let opt = CmdecOptions {
                     path: execute_command.path,
                     print_constants: false,
@@ -54,19 +61,20 @@ fn main() {
                     print_package_descriptor: false,
                     verbose: args.verbose,
                 };
-                let package = call_cmdec_decoder(opt);
-                if package.is_none() {
-                    error!("Failed to decode package");
-                    exit(1);
-                }
-
-                let opt = LaunchOptions {
-                    package: Rc::new(package.unwrap()),
-                    verbose: args.verbose,
-                    repeat: execute_command.repeat,
-                    args: execute_command.args,
+                let package = match DecodedPackage::decode(&bytes, &opt, None) {
+                    Ok(package) => package,
+                    Err(err) => {
+                        error!("{}", err);
+                        exit(1);
+                    }
                 };
-                execute(opt);
+                match package.execute(execute_command.repeat, execute_command.args, args.verbose) {
+                    Ok(code) => exit(code),
+                    Err(err) => {
+                        error!("{}", err);
+                        exit(1);
+                    }
+                }
             }
         },
         None => {}

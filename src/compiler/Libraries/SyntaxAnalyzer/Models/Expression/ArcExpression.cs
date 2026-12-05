@@ -1,209 +1,88 @@
-﻿using Arc.Compiler.SyntaxAnalyzer.Generated.ANTLR;
+using Arc.Compiler.SyntaxAnalyzer.Generated.ANTLR;
 using Arc.Compiler.SyntaxAnalyzer.Interfaces;
 using Arc.Compiler.SyntaxAnalyzer.Models.Components;
 using Arc.Compiler.SyntaxAnalyzer.Models.Data;
 
-namespace Arc.Compiler.SyntaxAnalyzer.Models.Expression
+namespace Arc.Compiler.SyntaxAnalyzer.Models.Expression;
+
+public sealed record ArcValueExpression(ArcDataValue Value);
+public sealed record ArcUnaryExpression(ArcOperator Operator, ArcExpression Operand);
+public sealed record ArcBinaryExpression(ArcOperator Operator, ArcExpression Left, ArcExpression Right);
+public sealed record ArcWrappedExpression(ArcExpression Expression);
+public union ArcExpressionShape(ArcValueExpression, ArcUnaryExpression, ArcBinaryExpression, ArcWrappedExpression);
+
+public class ArcExpression : IArcTraceable<ArcSourceCodeParser.Arc_expressionContext>
 {
-    public class ArcExpression : IArcTraceable<ArcSourceCodeParser.Arc_expressionContext>
+    public ArcExpressionShape Shape { get; }
+
+    public IEnumerable<ArcExpressionTerm> Terms { get; }
+
+    public ArcSourceCodeParser.Arc_expressionContext Context { get; }
+
+    public ArcExpression(ArcSourceCodeParser.Arc_expressionContext context)
     {
-        public IEnumerable<ArcExpressionTerm> Terms { get; set; }
-
-        public ArcExpression(ArcSourceCodeParser.Arc_expressionContext context)
+        Context = context;
+        if (context.LOGICAL_NOT() is not null || context.BITWISE_NOT() is not null)
         {
-            var terms = new List<ArcExpressionTerm>();
-
-            if (context.MULTIPLY() != null)
-            {
-                var exprBefore = new ArcExpression(context.arc_expression(0));
-                var exprAfter = new ArcExpression(context.arc_expression(1));
-                var op = ArcOperator.Multiply;
-
-                terms.AddRange(exprBefore.Terms);
-                terms.AddRange(exprAfter.Terms);
-                terms.Add(new ArcExpressionTerm(op) { Context = context });
-            }
-            else if (context.DIVIDE() != null)
-            {
-                var exprBefore = new ArcExpression(context.arc_expression(0));
-                var exprAfter = new ArcExpression(context.arc_expression(1));
-                var op = ArcOperator.Divide;
-
-                terms.AddRange(exprBefore.Terms);
-                terms.AddRange(exprAfter.Terms);
-                terms.Add(new ArcExpressionTerm(op) { Context = context });
-            }
-            else if (context.PLUS() != null)
-            {
-                var exprBefore = new ArcExpression(context.arc_expression(0));
-                var exprAfter = new ArcExpression(context.arc_expression(1));
-                var op = ArcOperator.Plus;
-
-                terms.AddRange(exprBefore.Terms);
-                terms.AddRange(exprAfter.Terms);
-                terms.Add(new ArcExpressionTerm(op) { Context = context });
-            }
-            else if (context.MINUS() != null)
-            {
-                var exprBefore = new ArcExpression(context.arc_expression(0));
-                var exprAfter = new ArcExpression(context.arc_expression(1));
-                var op = ArcOperator.Minus;
-
-                terms.AddRange(exprBefore.Terms);
-                terms.AddRange(exprAfter.Terms);
-                terms.Add(new ArcExpressionTerm(op) { Context = context });
-            }
-            else if (context.BITWISE_AND() != null)
-            {
-                var exprBefore = new ArcExpression(context.arc_expression(0));
-                var exprAfter = new ArcExpression(context.arc_expression(1));
-                var op = ArcOperator.BitwiseAnd;
-
-                terms.AddRange(exprBefore.Terms);
-                terms.AddRange(exprAfter.Terms);
-                terms.Add(new ArcExpressionTerm(op) { Context = context });
-            }
-            else if (context.BITWISE_OR() != null)
-            {
-                var exprBefore = new ArcExpression(context.arc_expression(0));
-                var exprAfter = new ArcExpression(context.arc_expression(1));
-                var op = ArcOperator.BitwiseOr;
-
-                terms.AddRange(exprBefore.Terms);
-                terms.AddRange(exprAfter.Terms);
-                terms.Add(new ArcExpressionTerm(op) { Context = context });
-            }
-            else if (context.BITWISE_XOR() != null)
-            {
-                var exprBefore = new ArcExpression(context.arc_expression(0));
-                var exprAfter = new ArcExpression(context.arc_expression(1));
-                var op = ArcOperator.BitwiseXor;
-
-                terms.AddRange(exprBefore.Terms);
-                terms.AddRange(exprAfter.Terms);
-                terms.Add(new ArcExpressionTerm(op) { Context = context });
-            }
-            else if (context.BITWISE_NOT() != null)
-            {
-                var exprAfter = new ArcExpression(context.arc_expression(0));
-                var op = ArcOperator.BitwiseNot;
-
-                terms.AddRange(exprAfter.Terms);
-                terms.Add(new ArcExpressionTerm(op) { Context = context });
-            }
-            else if (context.LOGICAL_AND() != null)
-            {
-                var exprBefore = new ArcExpression(context.arc_expression(0));
-                var exprAfter = new ArcExpression(context.arc_expression(1));
-                var op = ArcOperator.LogicalAnd;
-
-                terms.AddRange(exprBefore.Terms);
-                terms.AddRange(exprAfter.Terms);
-                terms.Add(new ArcExpressionTerm(op) { Context = context });
-            }
-            else if (context.LOGICAL_OR() != null)
-            {
-                var exprBefore = new ArcExpression(context.arc_expression(0));
-                var exprAfter = new ArcExpression(context.arc_expression(1));
-                var op = ArcOperator.LogicalOr;
-
-                terms.AddRange(exprBefore.Terms);
-                terms.AddRange(exprAfter.Terms);
-                terms.Add(new ArcExpressionTerm(op) { Context = context });
-            }
-            else if (context.LOGICAL_NOT() != null)
-            {
-                var exprAfter = new ArcExpression(context.arc_expression(0));
-                var op = ArcOperator.LogicalNot;
-
-                terms.AddRange(exprAfter.Terms);
-                terms.Add(new ArcExpressionTerm(op) { Context = context });
-            }
-            else if (context.COMP_LT() != null)
-            {
-                var exprBefore = new ArcExpression(context.arc_expression(0));
-                var exprAfter = new ArcExpression(context.arc_expression(1));
-                var op = ArcOperator.LessThan;
-
-                terms.AddRange(exprBefore.Terms);
-                terms.AddRange(exprAfter.Terms);
-                terms.Add(new ArcExpressionTerm(op) { Context = context });
-            }
-            else if (context.COMP_GT() != null)
-            {
-                var exprBefore = new ArcExpression(context.arc_expression(0));
-                var exprAfter = new ArcExpression(context.arc_expression(1));
-                var op = ArcOperator.GreaterThan;
-
-                terms.AddRange(exprBefore.Terms);
-                terms.AddRange(exprAfter.Terms);
-                terms.Add(new ArcExpressionTerm(op) { Context = context });
-            }
-            else if (context.COMP_LTE() != null)
-            {
-                var exprBefore = new ArcExpression(context.arc_expression(0));
-                var exprAfter = new ArcExpression(context.arc_expression(1));
-                var op = ArcOperator.LessThanOrEqual;
-
-                terms.AddRange(exprBefore.Terms);
-                terms.AddRange(exprAfter.Terms);
-                terms.Add(new ArcExpressionTerm(op) { Context = context });
-            }
-            else if (context.COMP_GTE() != null)
-            {
-                var exprBefore = new ArcExpression(context.arc_expression(0));
-                var exprAfter = new ArcExpression(context.arc_expression(1));
-                var op = ArcOperator.GreaterThanOrEqual;
-
-                terms.AddRange(exprBefore.Terms);
-                terms.AddRange(exprAfter.Terms);
-                terms.Add(new ArcExpressionTerm(op) { Context = context });
-            }
-            else if (context.COMP_OBJ_EQ() != null)
-            {
-                var exprBefore = new ArcExpression(context.arc_expression(0));
-                var exprAfter = new ArcExpression(context.arc_expression(1));
-                var op = ArcOperator.ObjectEquals;
-
-                terms.AddRange(exprBefore.Terms);
-                terms.AddRange(exprAfter.Terms);
-                terms.Add(new ArcExpressionTerm(op) { Context = context });
-            }
-            else if (context.COMP_OBJ_NEQ() != null)
-            {
-                var exprBefore = new ArcExpression(context.arc_expression(0));
-                var exprAfter = new ArcExpression(context.arc_expression(1));
-                var op = ArcOperator.ObjectNotEquals;
-
-                terms.AddRange(exprBefore.Terms);
-                terms.AddRange(exprAfter.Terms);
-                terms.Add(new ArcExpressionTerm(op) { Context = context });
-            }
-            else if (context.arc_wrapped_expression() != null)
-            {
-                terms.AddRange(new ArcExpression(
-                    context.arc_wrapped_expression().arc_expression())
-                        .Terms
-                        .Select(t => { t.Context = context; return t; })
-                );
-            }
-            else if (context.arc_data_value() != null)
-            {
-                terms.Add(new ArcExpressionTerm(ArcDataValue.FromTokens(context.arc_data_value()))
-                {
-                    Context = context.arc_data_value()
-                });
-            }
-            else
-            {
-                throw new NotImplementedException();
-            }
-
-
-            Terms = terms;
-            Context = context;
+            var operand = context.arc_wrapped_expression() is { } wrapped
+                ? new ArcExpression(wrapped.arc_expression())
+                : new ArcExpression(ArcDataValue.FromTokens(context.arc_data_value()), context);
+            var op = context.LOGICAL_NOT() is not null ? ArcOperator.LogicalNot : ArcOperator.BitwiseNot;
+            Shape = new ArcUnaryExpression(op, operand);
+            Terms = [.. operand.Terms, new ArcExpressionTerm(op) { Context = context }];
+            return;
         }
 
-        public ArcSourceCodeParser.Arc_expressionContext Context { get; }
+        ArcOperator? binary = context.MULTIPLY() is not null ? ArcOperator.Multiply :
+            context.DIVIDE() is not null ? ArcOperator.Divide :
+            context.PLUS() is not null ? ArcOperator.Plus :
+            context.MINUS() is not null ? ArcOperator.Minus :
+            context.MODULO() is not null ? ArcOperator.Modulus :
+            context.BITWISE_AND() is not null ? ArcOperator.BitwiseAnd :
+            context.BITWISE_OR() is not null ? ArcOperator.BitwiseOr :
+            context.BITWISE_XOR() is not null ? ArcOperator.BitwiseXor :
+            context.BITWISE_LSHIFT() is not null ? ArcOperator.ShiftLeft :
+            context.BITWISE_RSHIFT() is not null ? ArcOperator.ShiftRight :
+            context.LOGICAL_AND() is not null ? ArcOperator.LogicalAnd :
+            context.LOGICAL_OR() is not null ? ArcOperator.LogicalOr :
+            context.COMP_LT() is not null ? ArcOperator.LessThan :
+            context.COMP_GT() is not null ? ArcOperator.GreaterThan :
+            context.COMP_LTE() is not null ? ArcOperator.LessThanOrEqual :
+            context.COMP_GTE() is not null ? ArcOperator.GreaterThanOrEqual :
+            context.COMP_OBJ_EQ() is not null ? ArcOperator.ObjectEquals :
+            context.COMP_OBJ_NEQ() is not null ? ArcOperator.ObjectNotEquals :
+            context.COMP_REF_EQ() is not null ? ArcOperator.ReferenceEquals :
+            context.COMP_REF_NEQ() is not null ? ArcOperator.ReferenceNotEquals : null;
+        if (binary is { } binaryOperator)
+        {
+            var operands = context.arc_expression();
+            var left = new ArcExpression(operands[0]);
+            var right = new ArcExpression(operands[1]);
+            Shape = new ArcBinaryExpression(binaryOperator, left, right);
+            Terms = [.. left.Terms, .. right.Terms, new ArcExpressionTerm(binaryOperator) { Context = context }];
+        }
+        else if (context.arc_wrapped_expression() is { } wrapped)
+        {
+            var expression = new ArcExpression(wrapped.arc_expression());
+            Shape = new ArcWrappedExpression(expression);
+            Terms = expression.Terms.Select(term => { term.Context = context; return term; }).ToList();
+        }
+        else if (context.arc_data_value() is { } data)
+        {
+            var value = ArcDataValue.FromTokens(data);
+            Shape = new ArcValueExpression(value);
+            Terms = [new ArcExpressionTerm(value) { Context = data }];
+        }
+        else
+        {
+            throw new NotImplementedException();
+        }
+    }
+
+    private ArcExpression(ArcDataValue value, ArcSourceCodeParser.Arc_expressionContext context)
+    {
+        Context = context;
+        Shape = new ArcValueExpression(value);
+        Terms = [new ArcExpressionTerm(value) { Context = context }];
     }
 }

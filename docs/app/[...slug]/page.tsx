@@ -1,10 +1,15 @@
 /** biome-ignore-all lint/suspicious/noImplicitAnyLet: The code is organized */
 import path from "node:path";
-import Directory from "@/app/components/directory";
+import { evaluate } from "@mdx-js/mdx";
+import type { Metadata } from "next";
+import * as jsxRuntime from "react/jsx-runtime";
+import RouteRedirect from "@/app/components/routeRedirect";
 import NotFound from "@/app/not-found";
 import Breadcrumb from "../components/breadcrumb";
-import TableOfContents from "../components/toc";
+import ResizableSidebar from "../components/resizableSidebar";
 import { generateDirectoryTree, type TreeNode } from "./utils";
+
+import "katex/dist/katex.min.css";
 
 // Cache directory tree at build time
 const directoryTree = generateDirectoryTree();
@@ -33,7 +38,40 @@ export async function generateStaticParams() {
   }
 
   getAllMdxFiles(CONTENT_DIR);
+  for (const { slug } of [...params]) {
+    if (slug[0] === "reference") {
+      params.push({ slug: ["ginkgo", ...slug.slice(1)] });
+      params.push({ slug: ["reference", "ginkgo", ...slug.slice(1)] });
+    } else if (slug[0] === "acorn" && slug.length > 1 && slug[1] !== "symbol") {
+      params.push({ slug: ["reference", ...slug.slice(1)] });
+    }
+  }
   return params;
+}
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string[] }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+
+  if (slug.length === 0) {
+    return { title: "The Arc Programming Language" };
+  }
+
+  const rootNode = directoryTree.find((dir) => dir.path === `/${slug[0]}`);
+
+  if (!rootNode) {
+    return { title: "Not Found" };
+  }
+
+  const nodePath = findCurrentNodePath(rootNode, slug);
+  const currentNode = nodePath?.at(-1) || rootNode;
+
+  return {
+    title: currentNode.title,
+  };
 }
 
 export default async function Page({
@@ -43,6 +81,35 @@ export default async function Page({
 }) {
   const { slug } = await params;
   const slugPath = slug.join("/");
+
+  if (slug[0] === "ginkgo") {
+    return (
+      <RouteRedirect
+        href={`/reference${slug.length > 1 ? `/${slug.slice(1).join("/")}` : ""}`}
+      />
+    );
+  }
+  if (slug[0] === "reference" && slug[1] === "ginkgo") {
+    return (
+      <RouteRedirect
+        href={`/reference${slug.length > 2 ? `/${slug.slice(2).join("/")}` : ""}`}
+      />
+    );
+  }
+  if (
+    slug[0] === "reference" &&
+    [
+      "data-type",
+      "debug-info",
+      "instruction-set",
+      "on-stack-data-sl-operations",
+      "package-descriptor",
+      "relocation-generation",
+      "signature",
+    ].includes(slug[1])
+  ) {
+    return <RouteRedirect href={`/acorn/${slug.slice(1).join("/")}`} />;
+  }
 
   // Direct static import - Next.js will handle this at build time
   // biome-ignore lint/suspicious/noExplicitAny: dynamic import result
@@ -68,25 +135,48 @@ export default async function Page({
   let path = findCurrentNodePath(rootNode, slug)!;
   const currentNode = path.at(-1) || rootNode;
   path = [rootNode, ...path];
+  const breadcrumbPath = path.slice(0, -1);
+  const CatalogContent =
+    !currentNode.hasContent && currentNode.children?.length
+      ? await createCatalogContent(currentNode.children)
+      : undefined;
 
   return (
-    <main className="flex flex-row divide-x divide-neutral-200 dark:divide-neutral-800 flex-1 h-full">
-      <div className="basis-3/13 sticky top-14 h-[calc(100vh-3.5rem)] overflow-y-auto p-8 shadow flex flex-col gap-y-5">
-        <TableOfContents toc={toc} />
-        <div className="w-full h-px bg-neutral-300 dark:bg-neutral-700" />
-        <Directory node={rootNode} currentPath={`/${slugPath}`} />
-      </div>
-      <div className="prose dark:prose-invert p-8 overflow-y-auto grow w-full max-w-full">
-        {path.length > 1 && <Breadcrumb path={path} />}
+    <main className="flex flex-row flex-1 h-full">
+      <ResizableSidebar
+        toc={toc}
+        rootNode={rootNode}
+        currentPath={`/${slugPath}`}
+      />
+      <div className="prose dark:prose-invert p-8 overflow-y-auto grow w-full max-w-4xl mx-auto">
+        {breadcrumbPath.length > 1 && <Breadcrumb path={breadcrumbPath} />}
         <h1 className="font-serif mt-3 mb-1!">{currentNode.title}</h1>
-        <p className={`mt-0! text-neutral-500 dark:text-neutral-400 ${currentNode.lastModificationTime ? 'block' : 'hidden'}`}>
+        <p
+          className={`mt-0! text-neutral-500 dark:text-neutral-400 ${currentNode.lastModificationTime ? "block" : "hidden"}`}
+        >
           Last updated at: {currentNode.lastModificationTime?.toLocaleString()}
         </p>
         <div className="w-full h-px bg-neutral-300 dark:bg-neutral-700 my-4" />
         <Content />
+        {CatalogContent && <CatalogContent />}
       </div>
     </main>
   );
+}
+
+async function createCatalogContent(children: TreeNode[]) {
+  const items = children
+    .map(({ title, path }) => {
+      const label = title
+        .replaceAll("\\", "\\\\")
+        .replaceAll("[", "\\[")
+        .replaceAll("]", "\\]");
+      return `- [${label}](${path})`;
+    })
+    .join("\n");
+  const source = `## Contents\n\n${items}\n`;
+  const { default: CatalogContent } = await evaluate(source, jsxRuntime);
+  return CatalogContent;
 }
 
 function findCurrentNodePath(

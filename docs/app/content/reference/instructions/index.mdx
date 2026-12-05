@@ -1,0 +1,53 @@
+---
+title: 'Instructions'
+---
+
+Below is a concise opcode table for each instruction under this directory.
+
+Operand widths, flag bits, instruction lengths and relocation rules are defined
+in [Draft binary encoding](/reference/instructions/encoding). See also
+[Compiler support](/reference/implementation) for generation coverage and limitations.
+
+| Opcode | Mnemonics | Remark |
+| ---: | --- | --- |
+| `0x00` | `nop` | No operation. |
+| `0x01` | `add` | Adds two values. |
+| `0x02` | `sub` | Subtracts second value from first. |
+| `0x03` | `mul` | Multiplies two values. |
+| `0x04` | `div` | Divides first value by second. |
+| `0x05` | `mod` | Computes remainder of division. |
+| `0x06` | `inv` | Negates a value. |
+| `0x07` | `lsa` | Left arithmetic shift. |
+| `0x08` | `rsa` | Right arithmetic shift (sign-preserving). |
+| `0x09` | `rsl` | Right logical shift (zero-fill). |
+| `0x0A` | `bitand` | Bitwise AND of two values. |
+| `0x0B` | `bitor` | Bitwise OR of two values. |
+| `0x0C` | `bitxor` | Bitwise XOR of two values. |
+| `0x0D` | `bitnot` | Bitwise NOT of a value. |
+| `0x0E` | `eq` | Sets true if equal. |
+| `0x0F` | `neq` | Sets true if not equal. |
+| `0x10` | `lt` | Sets true if left < right. |
+| `0x11` | `le` | Sets true if left ≤ right. |
+| `0x12` | `gt` | Sets true if left > right. |
+| `0x13` | `ge` | Sets true if left ≥ right. |
+| `0x14` | `lbl` | Defines a jump label. |
+| `0x15` | `jmp` | Unconditional jump to target. |
+| `0x16` | `cjp` | Conditional jump on condition. |
+| `0x17` | `pcall` | Prepare a function call. |
+| `0x18` | `arg` | Bind an argument for a call. |
+| `0x19` | `invoke` | Invoke the prepared call. |
+| `0x1A` | `retv` | Return from function with value. |
+| `0x1B` | `retn` | Return from function without value. |
+| `0x1C` | `ld` | Load from typed constant pool. |
+| `0x1F` | `copy` | Shallowly clone an object. |
+| `0x20` | `clone` | Deeply clone an object. |
+| `0x21` | `ref` | Load as reference. |
+| `0x22` | `init_obj` | Initialize a new object. |
+| `0x23` | `logand` | Logical AND of two values. |
+| `0x24` | `logor` | Logical OR of two values. |
+| `0x25` | `logxor` | Logical XOR of two values. |
+| `0x26` | `lognot` | Logical NOT of a value. |
+| `0x27` | `ld_field` | Load field from object. |
+| `0x28` | `st_field` | Store field to object. |
+| `0x29` | `ld_arr` | Load array element by index. |
+| `0x2A` | `st_arr` | Store value into array element by index. |

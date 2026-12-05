@@ -1,0 +1,154 @@
+---
+title: 'Data'
+---
+
+See [Draft binary encoding](/reference/instructions/encoding) for operand widths and
+flag bits. Overloaded operators describe intended semantics; the current Ginkgo
+generator does not resolve operator overloads.
+
+# Load from Constant Pool
+
+```
+ld idx, dest, flags
+```
+
+Performs $dest = const_pool[idx]$ where $dest$ is an implicit variable.
+
+All literals, including integers and decimals, use typed entries in the current
+function's constant pool. Integer payloads are signed 64-bit values; decimal
+payloads are IEEE 754 binary64 values. No numeric value is embedded in the
+instruction itself.
+
+Operation follows the data type of $dest$,
+use an overloaded operator if one exists.
+
+## Flags
+
+- `load_ref`: Load reference from constant pool instead of value.
+- `usage_hint`: $dest$ is loaded immediately after definition, can be used for optimization.
+
+# Copy
+
+Flag bit 0 is `last_use_src`; bit 1 is `usage_hint`.
+
+```
+copy src, dest, flags
+```
+
+Performs shallow clone $dest = src$ where all operands are implicit variables.
+
+Operation follows the data type of $dest$,
+use an overloaded operator if one exists.
+
+## Flags
+
+- `usage_hint`: $dest$ is loaded immediately after definition, can be used for optimization.
+
+# Clone
+
+Flag bit 0 is `last_use_src`; bit 1 is `usage_hint`.
+
+```
+clone src, dest, flags
+```
+
+Performs deep clone $dest = deep\_clone(src)$ where all operands are implicit variables.
+
+Operation follows the data type of $dest$,
+use an overloaded operator if one exists.
+
+## Flags
+
+- `usage_hint`: $dest$ is loaded immediately after definition, can be used for optimization.
+
+# Load as Reference
+
+Flag bit 0 is `last_use_src`; bit 1 is `usage_hint`.
+
+```
+ref src, dest, flags
+```
+
+Performs $dest = ref(src)$ where all operands are implicit variables.
+
+Operation follows the data type of $dest$,
+use an overloaded operator if one exists.
+
+## Flags
+
+- `usage_hint`: $dest$ is loaded immediately after definition, can be used for optimization.
+
+# Initialize Object
+
+```
+init_obj type_idx, dest, dim, flags
+```
+
+Allocates an object of type symbol ID `type_idx` with dimension `dim` into
+register `dest`. The type operand is a symbol ID, not a symbol table position.
+Allocation alone does not invoke a constructor; supported group construction
+emits a separate lifecycle call. See [Compiler support](/reference/implementation).
+
+## Flags
+
+- `usage_hint`: $dest$ is loaded immediately after definition, can be used for optimization.
+
+# Load Field from Object
+
+```
+ld_field src, dest, field_id, flags
+```
+
+Performs $dest = src.field\_id$ where `src` and `dest` are registers and
+`field_id` is a field symbol ID.
+
+## Flags
+
+- `last_use_src`: Whether this is the last use of the source register.
+- `usage_hint`: $dest$ is loaded immediately after definition, can be used for optimization.
+
+# Load Array Element
+
+```
+ld_arr array, index, dest, flags
+```
+
+Performs `$dest = array[index]`. The index is a scalar integer. Each
+instruction consumes one array dimension. Negative and out-of-range indices
+produce a runtime error.
+
+## Flags
+
+- `last_use_array`: Whether this is the last use of the array register.
+- `last_use_index`: Whether this is the last use of the index register.
+- `usage_hint`: `dest` is loaded immediately after definition, can be used for optimization.
+
+# Store Array Element
+
+```
+st_arr src, array, index, flags
+```
+
+Performs `array[index] = src`. The index is a scalar integer. Each instruction
+addresses one array dimension. Negative and out-of-range indices produce a
+runtime error.
+
+## Flags
+
+- `last_use_src`: Whether this is the last use of the source register.
+- `last_use_array`: Whether this is the last use of the array register.
+- `last_use_index`: Whether this is the last use of the index register.
+
+# Store Field to Object
+
+```
+st_field src, dest, field_id, flags
+```
+
+Performs $dest.field\_id = src$ where `src` is the value register, `dest` is the
+object register, and `field_id` is a field symbol ID.
+
+## Flags
+
+- `last_use_src`: Whether this is the last use of the source register.
+- `usage_hint`: $dest$ is loaded immediately after definition, can be used for optimization.

@@ -3,24 +3,24 @@ link Arc::Std::Console;
 
 namespace Program {
     public group Master {
-        public field var a: val int;
+        public field var a: int;
     }
 
     public group Slave : Master {
-        public func f(var self: val Slave): int {
+        public func f(var self: Slave): int {
             return self.a;
         }
 
-        public constructor(var self: val Slave): Slave {
+        public constructor(var self: Slave): none {
             self.a = 42;
 
-            return self;
+            return;
         }
     }
 
     @Entrypoint
-    public func main(var args: val string[]): int {
-        var s: val Slave = new Slave();
+    public func main(var args: string[]): int {
+        var s: Slave = new Slave();
 
         call PrintInteger(s.a);
 

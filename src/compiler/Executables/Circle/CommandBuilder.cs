@@ -1,4 +1,4 @@
-﻿using Arc.Compiler.PackageGenerator.Models.Descriptors;
+﻿using Arc.Compiler.PackageGenerator.Common.Models.Descriptors;
 using Microsoft.Extensions.Logging;
 using System.CommandLine;
 
@@ -35,13 +35,22 @@ namespace Arc.Compiler.Circle
             };
             var withSourceInfoOption = new Option<string?>("--source-info")
             {
-                Description = "Include source information in the package and specify path",
+                Description = "Write optional debugging information to a separate file",
                 DefaultValueFactory = _ => null,
             };
             var dryRun = new Option<bool>("--dry-run")
             {
                 Description = "Perform a dry run without generating output",
                 DefaultValueFactory = _ => false,
+            };
+            var ginkgoOption = new Option<bool>("--ginkgo")
+            {
+                Description = "Use Ginkgo generation rules and emit a self-contained binary package",
+                DefaultValueFactory = _ => false,
+            };
+            var compressOption = new Option<bool>("--compress")
+            {
+                Description = "Compress the Ginkgo package with Zstandard",
             };
 
             var command = new RootCommand("The compiler CLI for the Arc programming language.")
@@ -52,23 +61,44 @@ namespace Arc.Compiler.Circle
                 noStdOption,
                 withSourceInfoOption,
                 dryRun,
+                ginkgoOption,
+                compressOption,
+                logLevelOption,
             };
             command.TreatUnmatchedTokensAsErrors = true;
 
             command.Validators.Add(context =>
             {
-                if (context.GetValue(inputArgument)?.Length == 0)
+                var inputs = context.GetValue(inputArgument) ?? [];
+                if (inputs.Length == 0)
                 {
                     context.AddError("No input file path provided");
                 }
+                foreach (var input in inputs.Where(input => input.StartsWith('-')))
+                {
+                    context.AddError($"Unrecognized command or argument '{input}'.");
+                }
+                if (context.GetValue(compressOption) && !context.GetValue(ginkgoOption))
+                    context.AddError("--compress requires --ginkgo");
             });
 
             command.SetAction(pr =>
             {
-                CommandHandler.HandleCommand(pr.GetValue(inputArgument) ?? [], pr.GetValue(outputOption) ?? "",
-                    pr.GetValue(packageTypeOption),
-                    pr.GetValue(noStdOption),
-                    pr.GetValue(logLevelOption), pr.GetValue(withSourceInfoOption), pr.GetValue(dryRun));
+                var options = new CircleCommandOptions
+                {
+                    Inputs = pr.GetValue(inputArgument) ?? [],
+                    Output = pr.GetValue(outputOption) ?? "",
+                    PackageType = pr.GetValue(packageTypeOption),
+                    NoStd = pr.GetValue(noStdOption),
+                    LogLevel = pr.GetValue(logLevelOption),
+                    SourceInfoPath = pr.GetValue(withSourceInfoOption),
+                    DryRun = pr.GetValue(dryRun),
+                    Compress = pr.GetValue(compressOption),
+                };
+                CircleCommand command = pr.GetValue(ginkgoOption)
+                    ? new GinkgoCommand(options)
+                    : new AcornCommand(options);
+                return CommandHandler.HandleCommand(command);
             });
             return command;
         }

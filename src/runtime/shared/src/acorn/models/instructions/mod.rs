@@ -1,0 +1,10 @@
+pub mod conditional_jump;
+pub mod decl;
+pub mod func_call;
+pub mod jump;
+pub mod new_obj;
+pub mod pop_to_slot;
+pub mod return_from_block;
+pub mod return_function;
+pub mod single_instructions;
+pub mod stack_data_operation;

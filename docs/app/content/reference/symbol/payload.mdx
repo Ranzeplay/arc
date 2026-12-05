@@ -1,0 +1,12 @@
+---
+title: 'Payload'
+---
+
+The [package descriptor](/reference/descriptors/pkg#symbol-table) defines the binary
+payload for each [symbol kind](/reference/symbol/table) in Circle's current version 2
+artifact, including declaration fields and counted ID lists. Names, signatures,
+and source paths are not stored in execution records; they are available through
+the optional debugging-only JSON sidecar.
+
+The [existing symbol reference](/acorn/symbol) describes Acorn symbol
+payloads. It is background material, not a decoder specification for Ginkgo.

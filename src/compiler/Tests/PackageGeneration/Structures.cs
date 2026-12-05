@@ -1,5 +1,5 @@
-﻿using Arc.Compiler.PackageGenerator.Generators;
-using Arc.Compiler.PackageGenerator.Models.Descriptors;
+﻿using Arc.Compiler.PackageGenerator.Acorn.Generators;
+using Arc.Compiler.PackageGenerator.Common.Models.Descriptors;
 using Arc.Compiler.PackageGenerator.StdlibSource;
 using Arc.Compiler.SyntaxAnalyzer;
 using Arc.Compiler.SyntaxAnalyzer.Models;

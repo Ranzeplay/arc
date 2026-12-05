@@ -1,7 +1,7 @@
 use proc_macro::TokenStream;
-use std::collections::HashMap;
 use quote::quote;
-use syn::{parse_macro_input, ImplItem, ItemImpl, LitStr};
+use std::collections::HashMap;
+use syn::{ImplItem, ItemImpl, LitStr, parse_macro_input};
 
 #[proc_macro_attribute]
 pub fn arc_scope_dispatcher(attr: TokenStream, item: TokenStream) -> TokenStream {
@@ -13,7 +13,7 @@ pub fn arc_scope_dispatcher(attr: TokenStream, item: TokenStream) -> TokenStream
     let impl_type = &input.self_ty;
 
     // Get functions with arc_function_id attribute
-    let mut function_mappings =HashMap::new();
+    let mut function_mappings = HashMap::new();
 
     for item in &mut input.items {
         if let ImplItem::Fn(method) = item {
@@ -29,19 +29,20 @@ pub fn arc_scope_dispatcher(attr: TokenStream, item: TokenStream) -> TokenStream
         }
     }
 
-    let dispatches = function_mappings.iter()
+    let dispatches = function_mappings
+        .iter()
         .map(|(id, name)| {
             quote! { #id => Self::#name(args) }
         })
         .collect::<Vec<_>>();
 
     let expanded = quote! {
-        impl arc_shared::traits::scope_functions::ScopeFunctionDispatcher for #impl_type {
+        impl arc_shared::acorn::traits::scope_functions::ScopeFunctionDispatcher for #impl_type {
             fn dispatch_scope_functions(
                 &self,
                 function_id: usize,
-                exec_context: std::rc::Rc<std::cell::RefCell<arc_shared::models::execution::context::ExecutionContext>>,
-            ) -> Result<arc_shared::models::execution::result::FunctionExecutionResult, String> {
+                exec_context: std::rc::Rc<std::cell::RefCell<arc_shared::acorn::execution::context::ExecutionContext>>,
+            ) -> Result<arc_shared::acorn::execution::result::FunctionExecutionResult, String> {
                 let args = &mut exec_context.borrow_mut().global_stack;
 
                 match function_id {
@@ -52,7 +53,7 @@ pub fn arc_scope_dispatcher(attr: TokenStream, item: TokenStream) -> TokenStream
                 }
             }
         }
-        
+
         #input
     };
 
