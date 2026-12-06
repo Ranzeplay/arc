@@ -3,14 +3,11 @@ resolver = "3"
 
 members = [
     "cli",
-    "cmdec",
-    "executor",
+    "cmdec", "executor",
     "stdlib",
     "shared",
-    "macros/scope_dispatcher",
-    "macros/manual_function_id",
-    "macros/ginkgo_stdlib",
-    "macros/instruction_factory",
+    "macros/scope_dispatcher", "macros/manual_function_id",
+    "macros/ginkgo_stdlib", "macros/instruction_factory",
     "jit/shared", "jit/arch/aarch64",
     "tests",
 ]
@@ -37,6 +34,10 @@ serde_json = "1"
 strum_macros = "~0.28"
 syn = { version = "~3.0", features = ["full"] }
 zstd = "~0.13"
+libc = "~0.2"
+dynasm = "~5.1"
+dynasmrt = "~5.1"
+exarmo-aarch64 = "~0.4"
 
 [profile.profiling]
 inherits = "release"
