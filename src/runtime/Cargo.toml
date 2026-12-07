@@ -16,6 +16,7 @@ members = [
 arc_shared = { path = "shared" }
 arc_cmdec = { path = "cmdec" }
 arc_executor = { path = "executor" }
+arc_jit_aarch64 = { path = "jit/arch/aarch64" }
 arc_stdlib = { path = "stdlib" }
 arc_instruction_factory = { path = "macros/instruction_factory" }
 arc_manual_function_id = { path = "macros/manual_function_id" }
