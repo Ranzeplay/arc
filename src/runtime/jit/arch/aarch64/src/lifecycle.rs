@@ -311,10 +311,50 @@ fn compile_func(ctx: &mut CompiledFunctionCtx, pkg: &Package) -> Result<(), Stri
             Clone(x) => todo!(),
             LoadReference(x) => todo!(),
             InitializeObject(x) => todo!(),
-            LogicalAnd(x) => todo!(),
-            LogicalOr(x) => todo!(),
-            LogicalXor(x) => todo!(),
-            LogicalNot(x) => todo!(),
+            LogicalAnd(x) => {
+                let a = reg_alloc.ensure(x.src_a)?;
+                let b = reg_alloc.ensure(x.src_b)?;
+                let d = reg_alloc.ensure(x.dest)?;
+
+                aarch64!(ops
+                    ; cmp X(a), xzr
+                    ; ccmp X(b), xzr, 0b100, ne
+                    ; cset X(d), ne
+                );
+            },
+            LogicalOr(x) => {
+                let a = reg_alloc.ensure(x.src_a)?;
+                let b = reg_alloc.ensure(x.src_b)?;
+                let d = reg_alloc.ensure(x.dest)?;
+
+                aarch64!(ops
+                    ; cmp X(a), xzr
+                    ; ccmp X(b), xzr, 0b100, eq
+                    ; cset X(d), ne
+                );
+            },
+            LogicalXor(x) => {
+                let a = reg_alloc.ensure(x.src_a)?;
+                let b = reg_alloc.ensure(x.src_b)?;
+                let t = reg_alloc.temp()?;
+                let d = reg_alloc.ensure(x.dest)?;
+
+                aarch64!(ops
+                    ; cmp X(a), xzr
+                    ; cset X(d), ne
+                    ; cmp X(b), xzr
+                    ; cset X(t), ne
+                    ; eor X(d), X(d), X(t)
+                );
+            },
+            LogicalNot(x) => {
+                let s = reg_alloc.ensure(x.src)?;
+                let d = reg_alloc.ensure(x.dest)?;
+
+                aarch64!(ops
+                    ; cmp X(s), xzr
+                    ; cset X(d), eq);
+            },
             LoadField(x) => todo!(),
             StoreField(x) => todo!(),
             LoadArray(x) => todo!(),
