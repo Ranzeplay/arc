@@ -272,10 +272,12 @@ fn compile_func(ctx: &mut CompiledFunctionCtx, pkg: &Package) -> Result<(), Stri
             Invoke(x) => todo!(),
             ReturnWithValue(x) => {
                 let s = reg_alloc.ensure(x.src)?;
-                aarch64!(ops
-                    ; mov x0, X(s)
-                    ; b >epilogue
-                );
+                aarch64!(ops ; mov x0, X(s));
+
+                // Branch if not the last instruction
+                if instructions.len() - 1 < idx {
+                    aarch64!(ops ; b >epilogue);
+                }
             },
             ReturnWithoutValue(x) => {
                 aarch64!(ops ; b >epilogue);
