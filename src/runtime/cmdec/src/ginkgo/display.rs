@@ -12,6 +12,14 @@ pub(crate) fn print(package: &Package, opt: &CmdecOptions, source: Option<&Sourc
             info!("{}: {:?}", symbol_name(*id, source), symbol);
         }
     }
+    if opt.print_functions {
+        info!("=== Function table");
+        for (id, symbol) in &package.symbols {
+            if let Symbol::Function(function) = symbol {
+                info!("{}: {:?}", symbol_name(*id, source), function);
+            }
+        }
+    }
     if opt.print_constants {
         for (pool, constants) in package.constant_pools.iter().enumerate() {
             info!("=== Constant pool {}", pool);

@@ -80,6 +80,18 @@ fn auto_detects_ginkgo_and_respects_display_options() {
 }
 
 #[test]
+fn prints_only_the_function_table_when_requested() {
+    let fixture = Fixture::new(&package());
+    let output = fixture.run("decode", &["--functions"]);
+    assert!(output.status.success(), "{}", stderr(&output));
+    let text = stderr(&output);
+    assert!(text.contains("=== Function table"), "{}", text);
+    assert!(!text.contains("=== Symbols"), "{}", text);
+    assert!(!text.contains("=== Instructions"), "{}", text);
+    assert!(!text.contains("Ginkgo package"), "{}", text);
+}
+
+#[test]
 fn reads_optional_source_information_and_reports_invalid_metadata() {
     let fixture = Fixture::new(&package());
     let source = Fixture::new(

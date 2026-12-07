@@ -1,6 +1,7 @@
 use crate::command_line_options::Args;
 use crate::dispatcher::cmdec::decode;
 use crate::dispatcher::instruction_set::DecodedPackage;
+use arc_jit_aarch64::context::CompiledFunctionCtx;
 use arc_shared::common::options::cmdec_options::CmdecOptions;
 use clap::Parser;
 use log::{debug, error, info};
@@ -34,6 +35,7 @@ fn main() {
                     path: decode_command.path,
                     print_instructions: decode_command.instructions,
                     print_symbols: decode_command.symbols,
+                    print_functions: decode_command.functions,
                     print_constants: decode_command.constants,
                     print_package_descriptor: decode_command.descriptor,
                     print_raw_bytes: decode_command.raw,
@@ -57,6 +59,7 @@ fn main() {
                     print_constants: false,
                     print_instructions: false,
                     print_symbols: false,
+                    print_functions: false,
                     print_raw_bytes: false,
                     print_package_descriptor: false,
                     verbose: args.verbose,
@@ -74,6 +77,56 @@ fn main() {
                         error!("{}", err);
                         exit(1);
                     }
+                }
+            }
+            command_line_options::Subcommands::DecodeJit(decode_jit_command) => {
+                debug!("Decoding packages using JIT");
+                let bytes = match std::fs::read(&decode_jit_command.path) {
+                    Ok(bytes) => bytes,
+                    Err(err) => {
+                        error!(
+                            "Failed to read {}: {}",
+                            decode_jit_command.path.display(),
+                            err
+                        );
+                        exit(1);
+                    }
+                };
+                let opt = CmdecOptions {
+                    path: decode_jit_command.path,
+                    print_constants: false,
+                    print_instructions: false,
+                    print_symbols: false,
+                    print_functions: false,
+                    print_raw_bytes: false,
+                    print_package_descriptor: false,
+                    verbose: args.verbose,
+                };
+                let package = match DecodedPackage::decode(&bytes, &opt, None) {
+                    Ok(package) => package,
+                    Err(err) => {
+                        error!("{}", err);
+                        exit(1);
+                    }
+                };
+
+                let DecodedPackage::Ginkgo(package) = package else {
+                    error!("Incompatible package format");
+                    exit(1);
+                };
+
+                let mut ctx = match CompiledFunctionCtx::init(&package, &decode_jit_command.func_id)
+                {
+                    Ok(ctx) => ctx,
+                    Err(e) => {
+                        error!("Error creating context for function using JIT: {}", e);
+                        exit(1);
+                    }
+                };
+
+                if let Err(e) = ctx.compile(&package) {
+                    error!("Error compiling function using JIT: {}", e);
+                    exit(1);
                 }
             }
         },

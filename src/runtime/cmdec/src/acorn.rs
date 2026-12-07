@@ -34,6 +34,14 @@ pub fn decode(stream: &[u8], opt: CmdecOptions) -> Option<Package> {
     if opt.print_symbols {
         info!("{:?}", symbol_table);
     }
+    if opt.print_functions {
+        info!("=== Function table");
+        for symbol in symbol_table.symbols.values() {
+            if let Symbol::Function(function) = &symbol.value {
+                info!("0x{:016X}: {:?}", symbol.id, function);
+            }
+        }
+    }
 
     let mut group_detail_list = GroupListViewModel { groups: Vec::new() };
     for symbol in symbol_table.symbols.values() {

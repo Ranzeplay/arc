@@ -15,6 +15,7 @@ pub struct Args {
 #[derive(Debug, Subcommand)]
 pub enum Subcommands {
     Decode(DecodeCommand),
+    DecodeJit(DecodeJitCommand),
     Execute(ExecuteCommand),
 }
 
@@ -27,14 +28,32 @@ pub struct DecodeCommand {
     pub source_info: Option<PathBuf>,
     #[clap(short, long, help = "Show constant table", default_value = "false")]
     pub constants: bool,
-    #[clap(short, long, help = "Show function table", default_value = "false")]
+    #[clap(short, long, help = "Show symbol table", default_value = "false")]
     pub symbols: bool,
+    #[clap(
+        short = 'f',
+        long,
+        help = "Show function table",
+        default_value = "false"
+    )]
+    pub functions: bool,
     #[clap(short, long, help = "Show instructions", default_value = "false")]
     pub instructions: bool,
     #[clap(short, long, help = "Show package descriptor", default_value = "false")]
     pub descriptor: bool,
     #[clap(short, long, help = "Show raw bytes", default_value = "false")]
     pub raw: bool,
+}
+
+#[derive(Parser, Debug)]
+#[command(about = "Decode package function and translate to JIT")]
+pub struct DecodeJitCommand {
+    #[clap(required = true, help = "Path to the package file")]
+    pub path: PathBuf,
+    #[clap(short = 'm', long, help = "Source information for the package file")]
+    pub source_info: Option<PathBuf>,
+    #[clap(required = true, help = "Function id")]
+    pub func_id: u32,
 }
 
 // Run subcommand
