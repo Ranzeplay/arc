@@ -1,3 +1,5 @@
+use std::mem;
+
 use arc_shared::ginkgo::{BuiltinType, Package, Symbol};
 use dynasm::dynasm;
 use dynasmrt::{AssemblyOffset, DynasmApi, DynasmLabelApi, aarch64::Assembler};
@@ -272,7 +274,7 @@ fn compile_func(ctx: &mut CompiledFunctionCtx, pkg: &Package) -> Result<(), Stri
                 let s = reg_alloc.ensure(x.src)?;
                 aarch64!(ops
                     ; mov x0, X(s)
-                    ; b ->epilogue
+                    ; b >epilogue
                 );
             },
             ReturnWithoutValue(x) => {
@@ -376,6 +378,10 @@ fn compile_func(ctx: &mut CompiledFunctionCtx, pkg: &Package) -> Result<(), Stri
         }
         addr += 4;
     }
+
+    let exec: fn() -> u64 = unsafe { mem::transmute(buf.ptr(entry)) };
+
+    info!("Excution result: {}", exec());
 
     Ok(())
 }
