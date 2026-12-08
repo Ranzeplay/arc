@@ -1,8 +1,8 @@
-use std::mem;
+use std::{collections::BTreeMap, mem};
 
-use arc_shared::ginkgo::{BuiltinType, Package, Symbol};
+use arc_shared::ginkgo::{BuiltinType, Package, Symbol, instructions::InstructionType};
 use dynasm::dynasm;
-use dynasmrt::{AssemblyOffset, DynasmApi, DynasmLabelApi, aarch64::Assembler};
+use dynasmrt::{AssemblyOffset, DynamicLabel, DynasmApi, DynasmLabelApi, aarch64::Assembler};
 use log::{error, info};
 
 use crate::context::{CompiledFunctionCtx, FuncRegisterAllocCtx};
@@ -84,6 +84,32 @@ fn compile_func(ctx: &mut CompiledFunctionCtx, pkg: &Package) -> Result<(), Stri
 
     let mut ops = Assembler::new().map_err(|e| format!("Failed to initialize assembler: {}", e))?;
 
+    let mut labels = BTreeMap::<usize, usize>::new();
+    let mut dyn_labels = BTreeMap::<usize, DynamicLabel>::new();
+    for (idx, &instr) in instructions.iter().enumerate() {
+        // Offset is relative to the next instruction
+        let target_offset = match instr.instruction_type().map_err(|err| {
+            format!(
+                "Failed to convert instruction at offset {}: {}",
+                instr.offset, err
+            )
+        })? {
+            InstructionType::ConditionalJump(x) => Some(x.target),
+            InstructionType::UnconditionalJump(x) => Some(x.target),
+            _ => None,
+        };
+        let Some(target_offset) = target_offset else {
+            continue;
+        };
+
+        let target = idx
+            .checked_add_signed(1 + isize::from(target_offset))
+            .filter(|&target| target < instructions.len())
+            .ok_or_else(|| format!("Invalid jump target at instruction index {}", idx))?;
+        labels.insert(idx, target);
+        dyn_labels.insert(idx, ops.new_dynamic_label());
+    }
+
     let entry = prologue_save_all!(ops);
 
     let mut reg_alloc = FuncRegisterAllocCtx::init(func);
@@ -99,6 +125,10 @@ fn compile_func(ctx: &mut CompiledFunctionCtx, pkg: &Package) -> Result<(), Stri
                 return Err("Failed to convert instruction".to_string());
             }
         };
+
+        for (s, d) in labels.iter().filter(|&(s, d)| *d == idx) {
+            aarch64!(ops ; => dyn_labels[s]);
+        }
 
         use arc_shared::ginkgo::instructions::InstructionType::*;
         match instr {
@@ -265,8 +295,20 @@ fn compile_func(ctx: &mut CompiledFunctionCtx, pkg: &Package) -> Result<(), Stri
                 );
             }
             Label(_) => {}
-            UnconditionalJump(x) => todo!(),
-            ConditionalJump(x) => todo!(),
+            UnconditionalJump(x) => {
+                aarch64!(ops ; b => dyn_labels[&idx]);
+            }
+            ConditionalJump(x) => {
+                let c = reg_alloc.ensure(x.condition)?;
+
+                if x.condition_true {
+                    aarch64!(ops ; cbz X(c), => dyn_labels[&idx]);
+                } else if x.condition_false {
+                    aarch64!(ops ; cbz X(c), => dyn_labels[&idx]);
+                } else {
+                    unimplemented!();
+                }
+            },
             PrepareFunctionCall(x) => todo!(),
             Argument(x) => todo!(),
             Invoke(x) => todo!(),
@@ -274,11 +316,11 @@ fn compile_func(ctx: &mut CompiledFunctionCtx, pkg: &Package) -> Result<(), Stri
                 let s = reg_alloc.ensure(x.src)?;
                 aarch64!(ops ; mov x0, X(s));
 
-                // Branch if not the last instruction
+                // Skip branching for the tail function
                 if instructions.len() - 1 < idx {
                     aarch64!(ops ; b >epilogue);
                 }
-            },
+            }
             ReturnWithoutValue(x) => {
                 aarch64!(ops ; b >epilogue);
             }
@@ -325,7 +367,7 @@ fn compile_func(ctx: &mut CompiledFunctionCtx, pkg: &Package) -> Result<(), Stri
                     ; ccmp X(b), xzr, 0b100, ne
                     ; cset X(d), ne
                 );
-            },
+            }
             LogicalOr(x) => {
                 let a = reg_alloc.ensure(x.src_a)?;
                 let b = reg_alloc.ensure(x.src_b)?;
@@ -336,7 +378,7 @@ fn compile_func(ctx: &mut CompiledFunctionCtx, pkg: &Package) -> Result<(), Stri
                     ; ccmp X(b), xzr, 0b100, eq
                     ; cset X(d), ne
                 );
-            },
+            }
             LogicalXor(x) => {
                 let a = reg_alloc.ensure(x.src_a)?;
                 let b = reg_alloc.ensure(x.src_b)?;
@@ -350,7 +392,7 @@ fn compile_func(ctx: &mut CompiledFunctionCtx, pkg: &Package) -> Result<(), Stri
                     ; cset X(t), ne
                     ; eor X(d), X(d), X(t)
                 );
-            },
+            }
             LogicalNot(x) => {
                 let s = reg_alloc.ensure(x.src)?;
                 let d = reg_alloc.ensure(x.dest)?;
@@ -358,7 +400,7 @@ fn compile_func(ctx: &mut CompiledFunctionCtx, pkg: &Package) -> Result<(), Stri
                 aarch64!(ops
                     ; cmp X(s), xzr
                     ; cset X(d), eq);
-            },
+            }
             LoadField(x) => todo!(),
             StoreField(x) => todo!(),
             LoadArray(x) => todo!(),
@@ -367,6 +409,9 @@ fn compile_func(ctx: &mut CompiledFunctionCtx, pkg: &Package) -> Result<(), Stri
     }
 
     epilogue_restore_all!(ops);
+
+    ops.commit()
+        .map_err(|e| format!("Failed to commit compilation: {}", e))?;
 
     let buf = ops
         .finalize()
