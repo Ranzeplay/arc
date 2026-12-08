@@ -1,8 +1,12 @@
 use std::{collections::BTreeMap, mem};
 
-use arc_shared::ginkgo::{BuiltinType, Package, Symbol, instructions::InstructionType};
+use arc_shared::ginkgo::{
+    BuiltinType, Instruction, Package, Symbol, instructions::InstructionType,
+};
 use dynasm::dynasm;
-use dynasmrt::{AssemblyOffset, DynamicLabel, DynasmApi, DynasmLabelApi, aarch64::Assembler};
+use dynasmrt::{
+    AssemblyOffset, DynamicLabel, DynasmApi, DynasmLabelApi, ExecutableBuffer, aarch64::Assembler,
+};
 use log::{error, info};
 
 use crate::context::{CompiledFunctionCtx, FuncRegisterAllocCtx};
@@ -55,6 +59,63 @@ macro_rules! epilogue_restore_all {
     };
 }
 
+#[allow(unused_macros)]
+macro_rules! prologue_save_x0_x7 {
+    ($ops:ident) => {
+        aarch64!($ops
+            ; stp x0, x1, [sp, #-64]!
+            ; stp x2, x3, [sp, #16]
+            ; stp x4, x5, [sp, #32]
+            ; stp x6, x7, [sp, #48]
+        );
+    };
+}
+
+#[allow(unused_macros)]
+macro_rules! epilogue_restore_x0_x7 {
+    ($ops:ident) => {
+        aarch64!($ops
+            ; ldp x6, x7, [sp, #48]
+            ; ldp x4, x5, [sp, #32]
+            ; ldp x2, x3, [sp, #16]
+            ; ldp x0, x1, [sp], #64
+        );
+    };
+}
+
+macro_rules! emit_binary_op {
+    ($ops:ident, $reg_alloc:ident, $instruction:ident, $x:ident) => {{
+        let a = $reg_alloc.ensure($x.src_a)?;
+        let b = $reg_alloc.ensure($x.src_b)?;
+        let d = $reg_alloc.ensure($x.dest)?;
+
+        aarch64!($ops ; $instruction X(d), X(a), X(b));
+    }};
+}
+
+macro_rules! emit_shift_op {
+    ($ops:ident, $reg_alloc:ident, $instruction:ident, $x:ident) => {{
+        let s = $reg_alloc.ensure($x.src)?;
+        let a = $reg_alloc.ensure($x.amount)?;
+        let d = $reg_alloc.ensure($x.dest)?;
+
+        aarch64!($ops ; $instruction X(d), X(a), X(s));
+    }};
+}
+
+macro_rules! emit_comparison {
+    ($ops:ident, $reg_alloc:ident, $condition:ident, $x:ident) => {{
+        let l = $reg_alloc.ensure($x.src_l)?;
+        let r = $reg_alloc.ensure($x.src_r)?;
+        let d = $reg_alloc.ensure($x.dest)?;
+
+        aarch64!($ops
+            ; cmp X(l), X(r)
+            ; cset X(d), $condition
+        );
+    }};
+}
+
 impl CompiledFunctionCtx {
     pub fn compile(&mut self, pkg: &Package) -> Result<(), String> {
         compile_func(self, pkg)
@@ -84,31 +145,7 @@ fn compile_func(ctx: &mut CompiledFunctionCtx, pkg: &Package) -> Result<(), Stri
 
     let mut ops = Assembler::new().map_err(|e| format!("Failed to initialize assembler: {}", e))?;
 
-    let mut labels = BTreeMap::<usize, usize>::new();
-    let mut dyn_labels = BTreeMap::<usize, DynamicLabel>::new();
-    for (idx, &instr) in instructions.iter().enumerate() {
-        // Offset is relative to the next instruction
-        let target_offset = match instr.instruction_type().map_err(|err| {
-            format!(
-                "Failed to convert instruction at offset {}: {}",
-                instr.offset, err
-            )
-        })? {
-            InstructionType::ConditionalJump(x) => Some(x.target),
-            InstructionType::UnconditionalJump(x) => Some(x.target),
-            _ => None,
-        };
-        let Some(target_offset) = target_offset else {
-            continue;
-        };
-
-        let target = idx
-            .checked_add_signed(1 + isize::from(target_offset))
-            .filter(|&target| target < instructions.len())
-            .ok_or_else(|| format!("Invalid jump target at instruction index {}", idx))?;
-        labels.insert(idx, target);
-        dyn_labels.insert(idx, ops.new_dynamic_label());
-    }
+    let (labels, dyn_labels) = init_labels(&instructions, &mut ops)?;
 
     let entry = prologue_save_all!(ops);
 
@@ -133,38 +170,10 @@ fn compile_func(ctx: &mut CompiledFunctionCtx, pkg: &Package) -> Result<(), Stri
         use arc_shared::ginkgo::instructions::InstructionType::*;
         match instr {
             NoOperation(_) => aarch64!(ops ; nop),
-            Add(x) => {
-                let a = reg_alloc.ensure(x.src_a)?;
-                let b = reg_alloc.ensure(x.src_b)?;
-                let d = reg_alloc.ensure(x.dest)?;
-
-                // d = a + b
-                aarch64!(ops ; add X(d), X(a), X(b));
-            }
-            Subtract(x) => {
-                let a = reg_alloc.ensure(x.src_a)?;
-                let b = reg_alloc.ensure(x.src_b)?;
-                let d = reg_alloc.ensure(x.dest)?;
-
-                // d = a - b
-                aarch64!(ops ; sub X(d), X(a), X(b));
-            }
-            Multiply(x) => {
-                let a = reg_alloc.ensure(x.src_a)?;
-                let b = reg_alloc.ensure(x.src_b)?;
-                let d = reg_alloc.ensure(x.dest)?;
-
-                // d = a * b
-                aarch64!(ops ; mul X(d), X(a), X(b));
-            }
-            Divide(x) => {
-                let a = reg_alloc.ensure(x.src_a)?;
-                let b = reg_alloc.ensure(x.src_b)?;
-                let d = reg_alloc.ensure(x.dest)?;
-
-                // d = a / b
-                aarch64!(ops ; sdiv X(d), X(a), X(b));
-            }
+            Add(x) => emit_binary_op!(ops, reg_alloc, add, x),
+            Subtract(x) => emit_binary_op!(ops, reg_alloc, sub, x),
+            Multiply(x) => emit_binary_op!(ops, reg_alloc, mul, x),
+            Divide(x) => emit_binary_op!(ops, reg_alloc, sdiv, x),
             Modulo(x) => {
                 let a = reg_alloc.ensure(x.src_a)?;
                 let b = reg_alloc.ensure(x.src_b)?;
@@ -182,51 +191,12 @@ fn compile_func(ctx: &mut CompiledFunctionCtx, pkg: &Package) -> Result<(), Stri
                 // d = -s
                 aarch64!(ops ; neg X(d), X(s));
             }
-            LeftShiftArithmetic(x) => {
-                let s = reg_alloc.ensure(x.src)?;
-                let a = reg_alloc.ensure(x.amount)?;
-                let d = reg_alloc.ensure(x.dest)?;
-
-                aarch64!(ops ; lslv X(d), X(a), X(s));
-            }
-            RightShiftArithmetic(x) => {
-                let s = reg_alloc.ensure(x.src)?;
-                let a = reg_alloc.ensure(x.amount)?;
-                let d = reg_alloc.ensure(x.dest)?;
-
-                aarch64!(ops ; asrv X(d), X(a), X(s));
-            }
-            RightShiftLogical(x) => {
-                let s = reg_alloc.ensure(x.src)?;
-                let a = reg_alloc.ensure(x.amount)?;
-                let d = reg_alloc.ensure(x.dest)?;
-
-                aarch64!(ops ; lsrv X(d), X(a), X(s));
-            }
-            BitwiseAnd(x) => {
-                let a = reg_alloc.ensure(x.src_a)?;
-                let b = reg_alloc.ensure(x.src_b)?;
-                let d = reg_alloc.ensure(x.dest)?;
-
-                // d = a & b
-                aarch64!(ops ; and X(d), X(a), X(b));
-            }
-            BitwiseOr(x) => {
-                let a = reg_alloc.ensure(x.src_a)?;
-                let b = reg_alloc.ensure(x.src_b)?;
-                let d = reg_alloc.ensure(x.dest)?;
-
-                // d = a | b
-                aarch64!(ops ; orr X(d), X(a), X(b));
-            }
-            BitwiseXor(x) => {
-                let a = reg_alloc.ensure(x.src_a)?;
-                let b = reg_alloc.ensure(x.src_b)?;
-                let d = reg_alloc.ensure(x.dest)?;
-
-                // d = a ^ b
-                aarch64!(ops ; eor X(d), X(a), X(b));
-            }
+            LeftShiftArithmetic(x) => emit_shift_op!(ops, reg_alloc, lslv, x),
+            RightShiftArithmetic(x) => emit_shift_op!(ops, reg_alloc, asrv, x),
+            RightShiftLogical(x) => emit_shift_op!(ops, reg_alloc, lsrv, x),
+            BitwiseAnd(x) => emit_binary_op!(ops, reg_alloc, and, x),
+            BitwiseOr(x) => emit_binary_op!(ops, reg_alloc, orr, x),
+            BitwiseXor(x) => emit_binary_op!(ops, reg_alloc, eor, x),
             BitwiseNot(x) => {
                 let a = reg_alloc.ensure(x.src)?;
                 let d = reg_alloc.ensure(x.dest)?;
@@ -234,66 +204,12 @@ fn compile_func(ctx: &mut CompiledFunctionCtx, pkg: &Package) -> Result<(), Stri
                 // d = ~a
                 aarch64!(ops ; mvn X(d), X(a));
             }
-            Equal(x) => {
-                let l = reg_alloc.ensure(x.src_l)?;
-                let r = reg_alloc.ensure(x.src_r)?;
-                let d = reg_alloc.ensure(x.dest)?;
-
-                aarch64!(ops
-                    ; cmp X(l), X(r)
-                    ; cset X(d), eq
-                );
-            }
-            NotEqual(x) => {
-                let l = reg_alloc.ensure(x.src_l)?;
-                let r = reg_alloc.ensure(x.src_r)?;
-                let d = reg_alloc.ensure(x.dest)?;
-
-                aarch64!(ops
-                    ; cmp X(l), X(r)
-                    ; cset X(d), ne
-                );
-            }
-            LessThan(x) => {
-                let l = reg_alloc.ensure(x.src_l)?;
-                let r = reg_alloc.ensure(x.src_r)?;
-                let d = reg_alloc.ensure(x.dest)?;
-
-                aarch64!(ops
-                    ; cmp X(l), X(r)
-                    ; cset X(d), lt
-                );
-            }
-            LessThanOrEqual(x) => {
-                let l = reg_alloc.ensure(x.src_l)?;
-                let r = reg_alloc.ensure(x.src_r)?;
-                let d = reg_alloc.ensure(x.dest)?;
-
-                aarch64!(ops
-                    ; cmp X(l), X(r)
-                    ; cset X(d), le
-                );
-            }
-            GreaterThan(x) => {
-                let l = reg_alloc.ensure(x.src_l)?;
-                let r = reg_alloc.ensure(x.src_r)?;
-                let d = reg_alloc.ensure(x.dest)?;
-
-                aarch64!(ops
-                    ; cmp X(l), X(r)
-                    ; cset X(d), gt
-                );
-            }
-            GreaterThanOrEqual(x) => {
-                let l = reg_alloc.ensure(x.src_l)?;
-                let r = reg_alloc.ensure(x.src_r)?;
-                let d = reg_alloc.ensure(x.dest)?;
-
-                aarch64!(ops
-                    ; cmp X(l), X(r)
-                    ; cset X(d), ge
-                );
-            }
+            Equal(x) => emit_comparison!(ops, reg_alloc, eq, x),
+            NotEqual(x) => emit_comparison!(ops, reg_alloc, ne, x),
+            LessThan(x) => emit_comparison!(ops, reg_alloc, lt, x),
+            LessThanOrEqual(x) => emit_comparison!(ops, reg_alloc, le, x),
+            GreaterThan(x) => emit_comparison!(ops, reg_alloc, gt, x),
+            GreaterThanOrEqual(x) => emit_comparison!(ops, reg_alloc, ge, x),
             Label(_) => {}
             UnconditionalJump(x) => {
                 aarch64!(ops ; b => dyn_labels[&idx]);
@@ -308,7 +224,7 @@ fn compile_func(ctx: &mut CompiledFunctionCtx, pkg: &Package) -> Result<(), Stri
                 } else {
                     unimplemented!();
                 }
-            },
+            }
             PrepareFunctionCall(x) => todo!(),
             Argument(x) => todo!(),
             Invoke(x) => todo!(),
@@ -417,6 +333,20 @@ fn compile_func(ctx: &mut CompiledFunctionCtx, pkg: &Package) -> Result<(), Stri
         .finalize()
         .map_err(|_| "Failed to finalize compilation".to_string())?;
 
+    print_native_instructions(&buf);
+
+    exec(entry, buf);
+
+    Ok(())
+}
+
+fn exec(entry: AssemblyOffset, buf: ExecutableBuffer) {
+    let exec: fn() -> u64 = unsafe { mem::transmute(buf.ptr(entry)) };
+
+    info!("Excution result: {}", exec());
+}
+
+fn print_native_instructions(buf: &ExecutableBuffer) {
     let mut addr = buf.ptr(AssemblyOffset(0)) as u64;
     for chunk in buf.chunks_exact(4) {
         let word = u32::from_le_bytes(chunk.try_into().unwrap());
@@ -425,12 +355,38 @@ fn compile_func(ctx: &mut CompiledFunctionCtx, pkg: &Package) -> Result<(), Stri
         }
         addr += 4;
     }
+}
 
-    let exec: fn() -> u64 = unsafe { mem::transmute(buf.ptr(entry)) };
+fn init_labels(
+    instructions: &Vec<&Instruction>,
+    ops: &mut Assembler,
+) -> Result<(BTreeMap<usize, usize>, BTreeMap<usize, DynamicLabel>), String> {
+    let mut labels = BTreeMap::<usize, usize>::new();
+    let mut dyn_labels = BTreeMap::<usize, DynamicLabel>::new();
+    for (idx, &instr) in instructions.iter().enumerate() {
+        // Offset is relative to the next instruction
+        let target_offset = match instr.instruction_type().map_err(|err| {
+            format!(
+                "Failed to convert instruction at offset {}: {}",
+                instr.offset, err
+            )
+        })? {
+            InstructionType::ConditionalJump(x) => Some(x.target),
+            InstructionType::UnconditionalJump(x) => Some(x.target),
+            _ => None,
+        };
+        let Some(target_offset) = target_offset else {
+            continue;
+        };
 
-    info!("Excution result: {}", exec());
-
-    Ok(())
+        let target = idx
+            .checked_add_signed(1 + isize::from(target_offset))
+            .filter(|&target| target < instructions.len())
+            .ok_or_else(|| format!("Invalid jump target at instruction index {}", idx))?;
+        labels.insert(idx, target);
+        dyn_labels.insert(idx, ops.new_dynamic_label());
+    }
+    Ok((labels, dyn_labels))
 }
 
 fn invalidate_func(ctx: &mut CompiledFunctionCtx) {
