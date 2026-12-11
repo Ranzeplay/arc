@@ -1,4 +1,5 @@
-use std::{collections::BTreeMap, mem};
+use core::panic;
+use std::{cell::RefCell, collections::BTreeMap, mem, rc::Rc};
 
 use arc_shared::ginkgo::{
     BuiltinType, Instruction, Package, Symbol, instructions::InstructionType,
@@ -18,6 +19,25 @@ macro_rules! aarch64 {
             $($t)*
         )
     };
+}
+
+#[inline]
+fn emit_load_u32(ops: &mut Assembler, register: u8, value: u32) {
+    aarch64!(ops ; movz W(register), value & 0xffff);
+    if value >> 16 != 0 {
+        aarch64!(ops ; movk W(register), value >> 16, LSL #16);
+    }
+}
+
+#[inline]
+fn emit_load_u64(ops: &mut Assembler, register: u8, value: u64) {
+    emit_load_u32(ops, register, value as u32);
+    for shift in [32, 48] {
+        let immediate = ((value >> shift) & 0xffff) as u32;
+        if immediate != 0 {
+            aarch64!(ops ; movk X(register), immediate, LSL shift);
+        }
+    }
 }
 
 macro_rules! prologue_save_all {
@@ -60,25 +80,33 @@ macro_rules! epilogue_restore_all {
 }
 
 #[allow(unused_macros)]
-macro_rules! prologue_save_x0_x7 {
+macro_rules! prologue_save_x0_x15 {
     ($ops:ident) => {
         aarch64!($ops
-            ; stp x0, x1, [sp, #-64]!
+            ; stp x0, x1, [sp, #-128]!
             ; stp x2, x3, [sp, #16]
             ; stp x4, x5, [sp, #32]
             ; stp x6, x7, [sp, #48]
+            ; stp x8, x9, [sp, #64]
+            ; stp x10, x11, [sp, #80]
+            ; stp x12, x13, [sp, #96]
+            ; stp x14, x15, [sp, #112]
         );
     };
 }
 
 #[allow(unused_macros)]
-macro_rules! epilogue_restore_x0_x7 {
+macro_rules! epilogue_restore_x0_x15 {
     ($ops:ident) => {
         aarch64!($ops
+            ; ldp x14, x15, [sp, #112]
+            ; ldp x12, x13, [sp, #96]
+            ; ldp x10, x11, [sp, #80]
+            ; ldp x8, x9, [sp, #64]
             ; ldp x6, x7, [sp, #48]
             ; ldp x4, x5, [sp, #32]
             ; ldp x2, x3, [sp, #16]
-            ; ldp x0, x1, [sp], #64
+            ; ldp x0, x1, [sp], #128
         );
     };
 }
@@ -116,9 +144,23 @@ macro_rules! emit_comparison {
     }};
 }
 
+struct FuncCallPrepProps {
+    ireg_ids: Vec<u16>,
+    func_id: u32,
+}
+
+impl FuncCallPrepProps {
+    fn new(id: u32) -> Self {
+        FuncCallPrepProps {
+            ireg_ids: vec![],
+            func_id: id,
+        }
+    }
+}
+
 impl CompiledFunctionCtx {
-    pub fn compile(&mut self, pkg: &Package) -> Result<(), String> {
-        compile_func(self, pkg)
+    pub fn compile(ctx: &Rc<RefCell<Self>>, pkg: &Package) -> Result<(), String> {
+        compile_func(ctx, pkg).map(|_| ())
     }
 
     pub fn invalidate(&mut self) {
@@ -126,11 +168,53 @@ impl CompiledFunctionCtx {
     }
 }
 
+struct FuncCallIntermediate<'a> {
+    pkg: &'a Package,
+    ctx: Rc<RefCell<CompiledFunctionCtx>>,
+    func_id: u32,
+}
+
+fn emit_function_call(
+    ops: &mut Assembler,
+    reg_alloc: &mut FuncRegisterAllocCtx,
+    prep: &FuncCallPrepProps,
+    intermediate: &FuncCallIntermediate<'_>,
+) -> Result<(), String> {
+    if prep.ireg_ids.len() > 7 {
+        return Err("Function calls support at most 7 arguments".into());
+    }
+
+    prologue_save_x0_x15!(ops);
+
+    for (index, &ir) in prep.ireg_ids.iter().enumerate() {
+        let source = reg_alloc.ensure(ir)?;
+        let argument = (index + 1) as u8;
+        if source < 16 {
+            // Read the saved value so argument moves can overlap source registers.
+            aarch64!(ops ; ldr X(argument), [sp, u32::from(source) * 8]);
+        } else {
+            aarch64!(ops ; mov X(argument), X(source));
+        }
+    }
+
+    emit_load_u64(
+        ops,
+        0,
+        intermediate as *const FuncCallIntermediate<'_> as u64,
+    );
+    emit_load_u64(ops, 30, func_call_handler as *const () as u64);
+    aarch64!(ops ; blr x30);
+
+    epilogue_restore_x0_x15!(ops);
+    Ok(())
+}
+
 #[allow(unused)]
-fn compile_func(ctx: &mut CompiledFunctionCtx, pkg: &Package) -> Result<(), String> {
+fn compile_func(ctx: &Rc<RefCell<CompiledFunctionCtx>>, pkg: &Package) -> Result<u64, String> {
+    let func_id = ctx.borrow().func_id;
     let Symbol::Function(func) = pkg
         .symbols
-        .get(&ctx.func_id)
+        .get(&func_id)
         .ok_or("Failed to retrieve function symbol")?
     else {
         return Err("Failed to retrieve function symbol".into());
@@ -150,6 +234,10 @@ fn compile_func(ctx: &mut CompiledFunctionCtx, pkg: &Package) -> Result<(), Stri
     let entry = prologue_save_all!(ops);
 
     let mut reg_alloc = FuncRegisterAllocCtx::init(func);
+    let mut fcp = FuncCallPrepProps::new(0);
+
+    // Box each intermediate to keep embedded pointers stable as the vector grows.
+    let mut fcis = Vec::<Box<FuncCallIntermediate>>::new();
 
     for (idx, &instr) in instructions.iter().enumerate() {
         let instr = match instr.instruction_type() {
@@ -225,9 +313,21 @@ fn compile_func(ctx: &mut CompiledFunctionCtx, pkg: &Package) -> Result<(), Stri
                     unimplemented!();
                 }
             }
-            PrepareFunctionCall(x) => todo!(),
-            Argument(x) => todo!(),
-            Invoke(x) => todo!(),
+            PrepareFunctionCall(x) => {
+                fcp = FuncCallPrepProps::new(x.function_id);
+            }
+            Argument(x) => {
+                fcp.ireg_ids.push(x.src);
+            }
+            Invoke(x) => {
+                let intermediate = Box::new(FuncCallIntermediate {
+                    pkg,
+                    ctx: Rc::clone(ctx),
+                    func_id: fcp.func_id,
+                });
+                emit_function_call(&mut ops, &mut reg_alloc, &fcp, &intermediate)?;
+                fcis.push(intermediate);
+            }
             ReturnWithValue(x) => {
                 let s = reg_alloc.ensure(x.src)?;
                 aarch64!(ops ; mov x0, X(s));
@@ -262,7 +362,7 @@ fn compile_func(ctx: &mut CompiledFunctionCtx, pkg: &Package) -> Result<(), Stri
                 );
 
                 let d = reg_alloc.ensure(x.dest)?;
-                aarch64!(ops ; mov X(d), value as u64);
+                emit_load_u64(&mut ops, d, value as u64);
             }
             Copy(x) => {
                 let s = reg_alloc.ensure(x.src)?;
@@ -333,17 +433,22 @@ fn compile_func(ctx: &mut CompiledFunctionCtx, pkg: &Package) -> Result<(), Stri
         .finalize()
         .map_err(|_| "Failed to finalize compilation".to_string())?;
 
-    print_native_instructions(&buf);
+    // print_native_instructions(&buf);
 
-    exec(entry, buf);
+    let result = exec(entry, buf);
+    drop(fcis);
 
-    Ok(())
+    Ok(result)
 }
 
-fn exec(entry: AssemblyOffset, buf: ExecutableBuffer) {
-    let exec: fn() -> u64 = unsafe { mem::transmute(buf.ptr(entry)) };
+fn exec(entry: AssemblyOffset, buf: ExecutableBuffer) -> u64 {
+    let exec: extern "C" fn() -> u64 = unsafe { mem::transmute(buf.ptr(entry)) };
 
-    info!("Excution result: {}", exec());
+    let result = exec();
+
+    info!("Excution result: {}", result);
+
+    return result
 }
 
 fn print_native_instructions(buf: &ExecutableBuffer) {
@@ -391,4 +496,208 @@ fn init_labels(
 
 fn invalidate_func(ctx: &mut CompiledFunctionCtx) {
     ctx.warmed_up = false;
+}
+
+extern "C" fn func_call_handler(intermediate: &FuncCallIntermediate<'_>, x1: u64, x2: u64, x3: u64, x4: u64, x5: u64, x6: u64, x7: u64) -> u64 {
+    info!(
+        "Calling function {} from function {} in package {}",
+        intermediate.func_id,
+        intermediate.ctx.borrow().func_id,
+        intermediate.pkg.descriptor.name
+    );
+
+    match compile_func(&intermediate.ctx, intermediate.pkg) {
+        Ok(res) => return res,
+        Err(err) => panic!("Error executing function: {}", err),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn function_calls_keep_intermediates_alive_and_preserve_registers() {
+        use arc_shared::ginkgo::{Declaration, Function, PackageDescriptor, PackageType};
+        use std::sync::Mutex;
+
+        struct CallLogger(Mutex<Vec<String>>);
+
+        impl log::Log for CallLogger {
+            fn enabled(&self, _: &log::Metadata<'_>) -> bool {
+                true
+            }
+
+            fn log(&self, record: &log::Record<'_>) {
+                self.0.lock().unwrap().push(record.args().to_string());
+            }
+
+            fn flush(&self) {}
+        }
+
+        static LOGGER: CallLogger = CallLogger(Mutex::new(Vec::new()));
+        log::set_logger(&LOGGER).unwrap();
+        log::set_max_level(log::LevelFilter::Info);
+
+        let pkg = Package {
+            descriptor: PackageDescriptor {
+                package_type: PackageType::Executable,
+                name: "JIT call regression".into(),
+                version: 1,
+                entrypoint_function_id: 4_215_669_112,
+                data_alignment_length: 0,
+                root_function_table_entry_position: 0,
+                root_constant_table_entry_position: 0,
+                root_group_table_entry_position: 0,
+                region_table_entry_position: 0,
+            },
+            symbols: BTreeMap::new(),
+            constant_pools: vec![],
+            instructions: vec![],
+        };
+        let ctx = Rc::new(RefCell::new(CompiledFunctionCtx {
+            func_id: pkg.descriptor.entrypoint_function_id,
+            entry_point: 0,
+            length: 0,
+            warmed_up: false,
+        }));
+        let func = Function {
+            code_offset: 0,
+            code_length: 0,
+            return_declaration: Declaration {
+                dimension: 0,
+                mutable: false,
+                type_id: BuiltinType::Integer as u32,
+                allow_none: false,
+            },
+            parameters: vec![],
+            annotation_ids: vec![],
+            generic_type_ids: vec![],
+            register_count: 7,
+            constant_pool: 0,
+        };
+        let mut reg_alloc = FuncRegisterAllocCtx::init(&func);
+        let mut ops = Assembler::new().unwrap();
+        let entry = prologue_save_all!(ops);
+        for register in 0..16 {
+            emit_load_u64(&mut ops, register, 100 + u64::from(register));
+        }
+
+        let mut intermediates = Vec::new();
+        for index in 0..32 {
+            let prep = FuncCallPrepProps {
+                ireg_ids: vec![6, 5, 4, 3, 2, 1, 0],
+                func_id: 3_727_227_955 + index,
+            };
+            let intermediate = Box::new(FuncCallIntermediate {
+                pkg: &pkg,
+                ctx: Rc::clone(&ctx),
+                func_id: prep.func_id,
+            });
+            emit_function_call(&mut ops, &mut reg_alloc, &prep, &intermediate).unwrap();
+            intermediates.push(intermediate);
+        }
+
+        // Return zero only if all caller-saved data registers survived every call.
+        emit_load_u64(&mut ops, 16, 0);
+        for register in 0..16 {
+            aarch64!(ops
+                ; sub x17, XSP(register), 100 + u32::from(register)
+                ; orr x16, x16, x17
+            );
+        }
+        aarch64!(ops ; mov x0, x16);
+        epilogue_restore_all!(ops);
+        let buf = ops.finalize().unwrap();
+        let run: extern "C" fn() -> u64 = unsafe { mem::transmute(buf.ptr(entry)) };
+        assert_eq!(run(), 0);
+
+        let calls = LOGGER.0.lock().unwrap();
+        for intermediate in &intermediates {
+            let expected = format!(
+                "Calling function {} from function {} in package {}",
+                intermediate.func_id,
+                ctx.borrow().func_id,
+                pkg.descriptor.name
+            );
+            assert!(
+                calls.contains(&expected),
+                "Missing call information: {expected}"
+            );
+        }
+
+        let prep = FuncCallPrepProps {
+            ireg_ids: vec![0; 8],
+            func_id: 0,
+        };
+        let mut ops = Assembler::new().unwrap();
+        assert!(emit_function_call(&mut ops, &mut reg_alloc, &prep, &intermediates[0]).is_err());
+        assert_eq!(ops.offset().0, 0);
+    }
+
+    #[test]
+    fn load_u32_uses_word_registers() {
+        for value in [0, 0xffff, 0x1_0000, 3_727_227_955, 4_215_669_112, u32::MAX] {
+            for register in [0, 9, 30] {
+                let mut ops = Assembler::new().unwrap();
+                emit_load_u32(&mut ops, register, value);
+                let buf = ops.finalize().unwrap();
+                let mut expected =
+                    vec![0x5280_0000 | ((value & 0xffff) << 5) | u32::from(register)];
+                if value >> 16 != 0 {
+                    expected.push(0x72a0_0000 | ((value >> 16) << 5) | u32::from(register));
+                }
+                let words: Vec<_> = buf
+                    .chunks_exact(4)
+                    .map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap()))
+                    .collect();
+                assert_eq!(words, expected, "value {value:#x}, register {register}");
+            }
+        }
+    }
+
+    #[test]
+    fn load_u64_preserves_all_bits_and_skips_zero_chunks() {
+        let values = [
+            0,
+            0xffff,
+            0x1_0000,
+            3_727_227_955,
+            4_215_669_112,
+            u64::from(u32::MAX),
+            0x1234_5678_9abc_def0,
+            1 << 32,
+            1 << 48,
+            i64::MAX as u64,
+            i64::MIN as u64,
+            u64::MAX,
+        ];
+
+        for value in values {
+            for register in [0, 9, 30] {
+                let mut ops = Assembler::new().unwrap();
+                emit_load_u64(&mut ops, register, value);
+                let buf = ops.finalize().unwrap();
+                let expected_count = 1 + [16, 32, 48]
+                    .into_iter()
+                    .filter(|shift| (value >> shift) & 0xffff != 0)
+                    .count();
+                assert_eq!(buf.len(), expected_count * 4);
+
+                let mut loaded = 0u64;
+                for (index, chunk) in buf.chunks_exact(4).enumerate() {
+                    let word = u32::from_le_bytes(chunk.try_into().unwrap());
+                    let shift = ((word >> 21) & 3) * 16;
+                    let opcode = match (index, shift) {
+                        (0, _) => 0x5280_0000,
+                        (_, 16) => 0x7280_0000,
+                        _ => 0xf280_0000,
+                    };
+                    assert_eq!(word & 0xff80_001f, opcode | u32::from(register));
+                    loaded |= u64::from((word >> 5) & 0xffff) << shift;
+                }
+                assert_eq!(loaded, value, "register {register}");
+            }
+        }
+    }
 }

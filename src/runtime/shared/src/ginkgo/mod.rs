@@ -158,6 +158,12 @@ pub struct Instruction {
     pub raw: Vec<u8>,
 }
 
+impl Instruction {
+    pub fn is_jump(&self) -> bool {
+        self.opcode == Opcode::ConditionalJump || self.opcode == Opcode::UnconditionalJump
+    }
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SourceInfo {

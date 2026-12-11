@@ -6,7 +6,7 @@ use arc_shared::common::options::cmdec_options::CmdecOptions;
 use clap::Parser;
 use log::{debug, error, info};
 use mimalloc::MiMalloc;
-use std::process::exit;
+use std::{cell::RefCell, process::exit, rc::Rc};
 
 mod command_line_options;
 mod dispatcher;
@@ -115,16 +115,15 @@ fn main() {
                     exit(1);
                 };
 
-                let mut ctx = match CompiledFunctionCtx::init(&package, &decode_jit_command.func_id)
-                {
-                    Ok(ctx) => ctx,
+                let ctx = match CompiledFunctionCtx::init(&package, &decode_jit_command.func_id) {
+                    Ok(ctx) => Rc::new(RefCell::new(ctx)),
                     Err(e) => {
                         error!("Error creating context for function using JIT: {}", e);
                         exit(1);
                     }
                 };
 
-                if let Err(e) = ctx.compile(&package) {
+                if let Err(e) = CompiledFunctionCtx::compile(&ctx, &package) {
                     error!("Error compiling function using JIT: {}", e);
                     exit(1);
                 }
