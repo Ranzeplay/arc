@@ -5,8 +5,12 @@ edition = "2024"
 
 [dependencies]
 arc_shared = { workspace = true }
+arc_jit_shared = { workspace = true }
 libc = { workspace = true }
 dynasm = { workspace = true }
 dynasmrt = { workspace = true }
 exarmo-aarch64 = { workspace = true }
 log = { workspace = true }
+
+[dev-dependencies]
+arc_executor = { workspace = true }

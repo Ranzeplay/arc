@@ -1,23 +1,73 @@
-use arc_shared::ginkgo::{Function, Package};
+use std::cell::RefCell;
 
-use crate::context::FuncRegisterUsage::Free;
+use arc_jit_shared::{
+    FunctionArguments, FunctionContext, FunctionMetadata, FunctionResult, RuntimePackage,
+    check_register_type, decode_register, encode_register,
+};
+use arc_shared::ginkgo::{BuiltinType, Function, Package};
+use dynasmrt::{AssemblyOffset, aarch64::Assembler};
 
-pub struct CompiledFunctionCtx {
-    pub func_id: u32,
-    pub entry_point: usize,
-    pub length: usize,
-    pub warmed_up: bool,
+use crate::{context::FuncRegisterUsage::Free, lifecycle::compile_func};
+
+/// Owns committed native code and retains the assembler for future changes.
+/// No assembler borrow is held while generated code executes.
+pub struct JitFunctionContext {
+    pub metadata: FunctionMetadata,
+    pub assembler: RefCell<Assembler>,
+    pub entry_offset: AssemblyOffset,
 }
 
-impl CompiledFunctionCtx {
-    pub fn init(pkg: &Package, func_id: &u32) -> Result<Self, String> {
-        pkg.symbols.get(func_id).ok_or("Invalid function id")?;
+impl JitFunctionContext {
+    pub fn compile(package: &Package, id: u32) -> Result<Self, String> {
+        let metadata = FunctionMetadata::new(package, id)?;
+        if metadata.definition.code_length == 0 {
+            return Err("Cannot JIT compile an external function".into());
+        }
+        for declaration in metadata
+            .definition
+            .parameters
+            .iter()
+            .chain(std::iter::once(&metadata.definition.return_declaration))
+        {
+            check_register_type(declaration)?;
+        }
+        let (assembler, entry_offset) = compile_func(package, &metadata)?;
         Ok(Self {
-            func_id: *func_id,
-            entry_point: 0,
-            length: 0,
-            warmed_up: false,
+            metadata,
+            assembler: RefCell::new(assembler),
+            entry_offset,
         })
+    }
+}
+
+impl FunctionContext for JitFunctionContext {
+    fn metadata(&self) -> &FunctionMetadata {
+        &self.metadata
+    }
+
+    fn invoke(&self, runtime: &RuntimePackage, arguments: &FunctionArguments) -> FunctionResult {
+        let definition = &self.metadata.definition;
+        arguments.check_count(definition.parameters.len())?;
+        let mut registers = [0u64; 8];
+        for ((register, value), declaration) in registers
+            .iter_mut()
+            .zip(&arguments.values)
+            .zip(&definition.parameters)
+        {
+            *register = encode_register(value, declaration)?;
+        }
+        let reader = self.assembler.borrow().reader();
+        let buffer = reader.lock();
+        // The generated host entry adapts the platform C ABI to Ginkgo's ABI.
+        // Its executable allocation is guarded until the invocation returns.
+        let entry: unsafe extern "C" fn(*const RuntimePackage, *const u64) -> u64 =
+            unsafe { std::mem::transmute(buffer.ptr(self.entry_offset)) };
+        let result = unsafe { entry(runtime, registers.as_ptr()) };
+        if definition.return_declaration.type_id == BuiltinType::None as u32 {
+            Ok(None)
+        } else {
+            decode_register(result, &definition.return_declaration).map(Some)
+        }
     }
 }
 
@@ -41,6 +91,7 @@ impl FuncRegisterAllocCtx {
             usages: [const { Free }; 31],
         };
 
+        res.usages[8] = Reserved;
         res.usages[9] = Temp;
         res.usages[16] = Reserved;
         res.usages[17] = Reserved;
@@ -48,19 +99,13 @@ impl FuncRegisterAllocCtx {
         res.usages[29] = Reserved;
         res.usages[30] = Reserved;
 
-        let mut arg_i = 0u16;
-        for i in 0..31 {
-            if arg_i >= func.parameters.len() as u16 {
-                break;
-            }
-
-            match res.usages[i] {
-                Free => {
-                    res.usages[i] = Argument(arg_i);
-                    arg_i += 1;
-                }
-                _ => {}
-            }
+        for (index, usage) in res
+            .usages
+            .iter_mut()
+            .take(func.parameters.len())
+            .enumerate()
+        {
+            *usage = Argument(index as u16);
         }
 
         res
@@ -68,7 +113,9 @@ impl FuncRegisterAllocCtx {
 
     pub fn ensure(&mut self, implicit_register_id: u16) -> Result<u8, String> {
         let pos = self.usages.iter().position(|u| match u {
-            FuncRegisterUsage::Data(x) => *x == implicit_register_id,
+            FuncRegisterUsage::Data(x) | FuncRegisterUsage::Argument(x) => {
+                *x == implicit_register_id
+            }
             _ => false,
         });
         if let Some(i) = pos {
@@ -78,9 +125,9 @@ impl FuncRegisterAllocCtx {
         let pos = self.usages.iter().position(|u| matches!(u, Free));
         if let Some(i) = pos {
             self.usages[i] = FuncRegisterUsage::Data(implicit_register_id);
-            return Ok(i as u8);
+            Ok(i as u8)
         } else {
-            return Err("Allocation out of bound".into());
+            Err("Allocation out of bound".into())
         }
     }
 

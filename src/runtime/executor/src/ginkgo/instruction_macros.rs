@@ -23,7 +23,7 @@ macro_rules! binary_arithmetic_instruction {
                     $x.dest,
                     Rc::new(RefCell::new(DataValue {
                         data_type: enc,
-                        value: DataValueType::Integer(a + b),
+                        value: DataValueType::Integer(a $symbol b),
                     })),
                 );
             }
@@ -78,7 +78,7 @@ macro_rules! binary_bitwise_instruction {
                     $x.dest,
                     Rc::new(RefCell::new(DataValue {
                         data_type: enc,
-                        value: DataValueType::Integer(a & b),
+                        value: DataValueType::Integer(a $symbol b),
                     })),
                 );
             }

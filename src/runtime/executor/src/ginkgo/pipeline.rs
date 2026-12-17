@@ -1,8 +1,9 @@
+use super::context::runtime_package;
+use arc_jit_shared::{FunctionArguments, RuntimePackage};
 use arc_shared::common::encodings::data_type_enc::{DataTypeEncoding, Mutability};
 use arc_shared::common::execution::data::{ComplexDataValue, DataValue, DataValueType};
 use arc_shared::ginkgo::instructions::InstructionType;
 use arc_shared::ginkgo::{BuiltinType, Function, Package, PackageType, Symbol};
-use arc_stdlib::ginkgo::function_by_id;
 use log::error;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
@@ -34,11 +35,13 @@ pub fn entry(package: &Package) -> Result<u8, String> {
         }
     };
 
-    let result = exec_func(
-        package,
+    let runtime = runtime_package(package.clone())?;
+    let result = exec_func_with_runtime(
+        &runtime,
         entry_func,
         desc.entrypoint_function_id,
         &mut BTreeMap::new(),
+        super::context::instruction_range(package, entry_func)?,
     );
     result.map(|_| 0)
 }
@@ -63,15 +66,28 @@ pub fn exec_func(
     func_id: u32,
     iregs: &mut BTreeMap<u16, Rc<RefCell<DataValue>>>,
 ) -> Result<Option<Rc<RefCell<DataValue>>>, String> {
+    let runtime = runtime_package(package.clone())?;
+    exec_func_with_runtime(
+        &runtime,
+        func,
+        func_id,
+        iregs,
+        super::context::instruction_range(package, func)?,
+    )
+}
+
+pub(crate) fn exec_func_with_runtime(
+    runtime: &RuntimePackage,
+    func: &Function,
+    func_id: u32,
+    iregs: &mut BTreeMap<u16, Rc<RefCell<DataValue>>>,
+    instruction_range: std::ops::Range<usize>,
+) -> Result<Option<Rc<RefCell<DataValue>>>, String> {
+    let package = &runtime.package;
     if func.code_length == 0 {
         error!("Function {} is external and cannot be executed", func_id);
         return Err("Function is external and cannot be executed".to_string());
     }
-
-    let entry_instruction_index = package
-        .instructions
-        .binary_search_by_key(&func.code_offset, |instr| instr.offset)
-        .expect("Function code offset not found in instructions");
 
     let jump_target = |instruction_index: usize, displacement: i16| {
         i64::try_from(instruction_index)
@@ -85,23 +101,23 @@ pub fn exec_func(
                     .get(target_index)
                     .map(|target| (target_index, target))
             })
-            .filter(|(_, target)| {
-                func.code_offset
-                    .checked_add(func.code_length)
-                    .is_some_and(|end| target.offset >= func.code_offset && target.offset < end)
-            })
+            .filter(|(index, _)| instruction_range.contains(index))
             .map(|(target_index, _)| target_index)
             .ok_or_else(|| {
                 format!("Invalid jump displacement {displacement} in function {func_id}")
             })
     };
 
-    let mut current_instruction_index = entry_instruction_index;
+    let mut current_instruction_index = instruction_range.start;
 
     let mut fcp = FuncCallPrepProps::new(0);
 
     loop {
-        let current_instruction = &package.instructions[current_instruction_index];
+        let current_instruction = package
+            .instructions
+            .get(current_instruction_index)
+            .filter(|_| instruction_range.contains(&current_instruction_index))
+            .ok_or("Function reached its end without returning")?;
         let instr = match current_instruction.instruction_type() {
             Ok(instr) => instr,
             Err(err) => {
@@ -272,24 +288,7 @@ pub fn exec_func(
                     })
                     .collect::<Result<Vec<_>, _>>()?;
 
-                let result = match package.symbols.get(&fcp.func_id) {
-                    Some(Symbol::Function(func)) if func.code_length > 0 => {
-                        // In-package function
-                        let mut arg_iregs = arguments
-                            .into_iter()
-                            .enumerate()
-                            .map(|(index, value)| (index as u16, value))
-                            .collect();
-                        exec_func(package, func, fcp.func_id, &mut arg_iregs)?
-                    }
-                    Some(Symbol::Function(_)) | None => {
-                        // External funcion: stdlib for now
-                        let native = function_by_id(fcp.func_id)
-                            .ok_or_else(|| format!("Function 0x{:08x} not found", fcp.func_id))?;
-                        (native.invoke)(&arguments)?
-                    }
-                    Some(_) => return Err("Symbol is not a function".into()),
-                };
+                let result = runtime.invoke(fcp.func_id, &FunctionArguments::new(arguments))?;
                 if let Some(ret_value) = result {
                     iregs.insert(x.dest, ret_value);
                 }

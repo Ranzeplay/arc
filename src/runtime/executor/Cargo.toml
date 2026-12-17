@@ -6,4 +6,5 @@ edition = "2024"
 [dependencies]
 arc_shared = { workspace = true }
 arc_stdlib = { workspace = true }
+arc_jit_shared = { workspace = true }
 log = { workspace = true }

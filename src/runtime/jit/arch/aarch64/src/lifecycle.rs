@@ -1,5 +1,9 @@
-use core::panic;
-use std::{cell::RefCell, collections::BTreeMap, mem, rc::Rc};
+use std::{collections::BTreeMap, ops::Range};
+
+use arc_jit_shared::{
+    FunctionArguments, FunctionMetadata, RuntimePackage, check_register_type, decode_register,
+    encode_register,
+};
 
 use arc_shared::ginkgo::{
     BuiltinType, Instruction, Package, Symbol, instructions::InstructionType,
@@ -10,7 +14,7 @@ use dynasmrt::{
 };
 use log::{error, info};
 
-use crate::context::{CompiledFunctionCtx, FuncRegisterAllocCtx};
+use crate::context::FuncRegisterAllocCtx;
 
 macro_rules! aarch64 {
     ($ops:ident $($t:tt)*) => {
@@ -44,7 +48,7 @@ macro_rules! prologue_save_all {
     ($ops:ident) => {{
         let entry = $ops.offset();
         aarch64!($ops
-            ; stp x29, x30, [sp, #-160]!
+            ; stp x29, x30, [sp, #-176]!
             ; mov x29, sp
             ; stp x19, x20, [sp, #16]
             ; stp x21, x22, [sp, #32]
@@ -55,6 +59,7 @@ macro_rules! prologue_save_all {
             ; stp d10, d11, [sp, #112]
             ; stp d12, d13, [sp, #128]
             ; stp d14, d15, [sp, #144]
+            ; str x17, [sp, #160]
         );
         entry
     }};
@@ -64,6 +69,7 @@ macro_rules! epilogue_restore_all {
     ($ops:ident) => {
         aarch64!($ops
             ; epilogue:
+            ; ldr x17, [sp, #160]
             ; ldp d14, d15, [sp, #144]
             ; ldp d12, d13, [sp, #128]
             ; ldp d10, d11, [sp, #112]
@@ -73,40 +79,8 @@ macro_rules! epilogue_restore_all {
             ; ldp x23, x24, [sp, #48]
             ; ldp x21, x22, [sp, #32]
             ; ldp x19, x20, [sp, #16]
-            ; ldp x29, x30, [sp], #160
+            ; ldp x29, x30, [sp], #176
             ; ret
-        );
-    };
-}
-
-#[allow(unused_macros)]
-macro_rules! prologue_save_x0_x15 {
-    ($ops:ident) => {
-        aarch64!($ops
-            ; stp x0, x1, [sp, #-128]!
-            ; stp x2, x3, [sp, #16]
-            ; stp x4, x5, [sp, #32]
-            ; stp x6, x7, [sp, #48]
-            ; stp x8, x9, [sp, #64]
-            ; stp x10, x11, [sp, #80]
-            ; stp x12, x13, [sp, #96]
-            ; stp x14, x15, [sp, #112]
-        );
-    };
-}
-
-#[allow(unused_macros)]
-macro_rules! epilogue_restore_x0_x15 {
-    ($ops:ident) => {
-        aarch64!($ops
-            ; ldp x14, x15, [sp, #112]
-            ; ldp x12, x13, [sp, #96]
-            ; ldp x10, x11, [sp, #80]
-            ; ldp x8, x9, [sp, #64]
-            ; ldp x6, x7, [sp, #48]
-            ; ldp x4, x5, [sp, #32]
-            ; ldp x2, x3, [sp, #16]
-            ; ldp x0, x1, [sp], #128
         );
     };
 }
@@ -127,7 +101,7 @@ macro_rules! emit_shift_op {
         let a = $reg_alloc.ensure($x.amount)?;
         let d = $reg_alloc.ensure($x.dest)?;
 
-        aarch64!($ops ; $instruction X(d), X(a), X(s));
+        aarch64!($ops ; $instruction X(d), X(s), X(a));
     }};
 }
 
@@ -158,86 +132,132 @@ impl FuncCallPrepProps {
     }
 }
 
-impl CompiledFunctionCtx {
-    pub fn compile(ctx: &Rc<RefCell<Self>>, pkg: &Package) -> Result<(), String> {
-        compile_func(ctx, pkg).map(|_| ())
+fn emit_argument_moves(ops: &mut Assembler, sources: &[u8]) {
+    let mut moves = sources
+        .iter()
+        .enumerate()
+        .map(|(destination, &source)| (destination as u8, source))
+        .filter(|(destination, source)| destination != source)
+        .collect::<Vec<_>>();
+    while !moves.is_empty() {
+        if let Some(index) = moves
+            .iter()
+            .position(|(destination, _)| !moves.iter().any(|(_, source)| source == destination))
+        {
+            let (destination, source) = moves.remove(index);
+            aarch64!(ops ; mov X(destination), X(source));
+        } else {
+            // Break a register cycle using x8, which is reserved for call setup.
+            let source = moves[0].1;
+            aarch64!(ops ; mov x8, X(source));
+            for (_, pending_source) in &mut moves {
+                if *pending_source == source {
+                    *pending_source = 8;
+                }
+            }
+        }
     }
-
-    pub fn invalidate(&mut self) {
-        invalidate_func(self)
-    }
-}
-
-struct FuncCallIntermediate<'a> {
-    pkg: &'a Package,
-    ctx: Rc<RefCell<CompiledFunctionCtx>>,
-    func_id: u32,
 }
 
 fn emit_function_call(
     ops: &mut Assembler,
     reg_alloc: &mut FuncRegisterAllocCtx,
     prep: &FuncCallPrepProps,
-    intermediate: &FuncCallIntermediate<'_>,
+    destination: u16,
+    dispatch_bridge: DynamicLabel,
 ) -> Result<(), String> {
-    if prep.ireg_ids.len() > 7 {
-        return Err("Function calls support at most 7 arguments".into());
-    }
-
-    prologue_save_x0_x15!(ops);
-
-    for (index, &ir) in prep.ireg_ids.iter().enumerate() {
-        let source = reg_alloc.ensure(ir)?;
-        let argument = (index + 1) as u8;
-        if source < 16 {
-            // Read the saved value so argument moves can overlap source registers.
-            aarch64!(ops ; ldr X(argument), [sp, u32::from(source) * 8]);
-        } else {
-            aarch64!(ops ; mov X(argument), X(source));
-        }
-    }
-
-    emit_load_u64(
-        ops,
-        0,
-        intermediate as *const FuncCallIntermediate<'_> as u64,
+    let sources = prep
+        .ireg_ids
+        .iter()
+        .map(|&register| reg_alloc.ensure(register))
+        .collect::<Result<Vec<_>, _>>()?;
+    let destination = reg_alloc.ensure(destination)?;
+    emit_argument_moves(ops, &sources);
+    emit_load_u32(ops, 16, prep.func_id);
+    aarch64!(ops
+        ; ldr x17, [x29, #160]
+        ; adr x8, =>dispatch_bridge
+        ; blr x8
     );
-    emit_load_u64(ops, 30, func_call_handler as *const () as u64);
-    aarch64!(ops ; blr x30);
-
-    epilogue_restore_x0_x15!(ops);
+    if destination != 0 {
+        aarch64!(ops ; mov X(destination), x0);
+    }
     Ok(())
 }
 
-#[allow(unused)]
-fn compile_func(ctx: &Rc<RefCell<CompiledFunctionCtx>>, pkg: &Package) -> Result<u64, String> {
-    let func_id = ctx.borrow().func_id;
-    let Symbol::Function(func) = pkg
-        .symbols
-        .get(&func_id)
-        .ok_or("Failed to retrieve function symbol")?
-    else {
-        return Err("Failed to retrieve function symbol".into());
-    };
+/// Emits a C ABI entry accepting (runtime, register arguments) and returning a scalar.
+fn emit_runtime_reentry(ops: &mut Assembler, function: DynamicLabel) -> AssemblyOffset {
+    let entry = ops.offset();
+    aarch64!(ops
+        ; stp x29, x30, [sp, #-16]!
+        ; mov x29, sp
+        ; mov x17, x0
+        ; mov x8, x1
+        ; ldp x0, x1, [x8]
+        ; ldp x2, x3, [x8, #16]
+        ; ldp x4, x5, [x8, #32]
+        ; ldp x6, x7, [x8, #48]
+        ; bl =>function
+        ; ldp x29, x30, [sp], #16
+        ; ret
+    );
+    entry
+}
 
+/// Leaves x0 through x7 in place for the Rust handler's first eight arguments.
+/// The ninth argument is a u32 at sp, followed by the runtime pointer at sp + 8.
+/// Both AAPCS64 and Apple's ABI use these offsets for this parameter sequence.
+fn emit_dispatch_bridge(ops: &mut Assembler, dispatch_bridge: DynamicLabel) {
+    aarch64!(ops
+        ; =>dispatch_bridge
+        ; stp x29, x30, [sp, #-16]!
+        ; mov x29, sp
+        ; sub sp, sp, #16
+        ; str w16, [sp]
+        ; str x17, [sp, #8]
+    );
+    emit_load_u64(ops, 8, func_call_handler as *const () as u64);
+    aarch64!(ops
+        ; blr x8
+        ; add sp, sp, #16
+        ; ldp x29, x30, [sp], #16
+        ; ret
+    );
+}
+
+pub(crate) fn compile_func(
+    pkg: &Package,
+    metadata: &FunctionMetadata,
+) -> Result<(Assembler, AssemblyOffset), String> {
+    let func = &metadata.definition;
+    let end = func
+        .code_offset
+        .checked_add(func.code_length)
+        .ok_or("Function code range overflows")?;
+    pkg.instructions
+        .binary_search_by_key(&func.code_offset, |instruction| instruction.offset)
+        .map_err(|_| "Function code offset not found in instructions")?;
     let instructions = pkg
         .instructions
         .iter()
         .skip_while(|&instr| instr.offset < func.code_offset)
-        .take_while(|&instr| instr.offset < func.code_length + func.code_offset)
+        .take_while(|&instr| instr.offset < end)
         .collect::<Vec<_>>();
 
     let mut ops = Assembler::new().map_err(|e| format!("Failed to initialize assembler: {}", e))?;
 
     let (labels, dyn_labels) = init_labels(&instructions, &mut ops)?;
 
-    let entry = prologue_save_all!(ops);
+    let function = ops.new_dynamic_label();
+    let dispatch_bridge = ops.new_dynamic_label();
+    let entry = emit_runtime_reentry(&mut ops, function);
+
+    aarch64!(ops ; =>function);
+    prologue_save_all!(ops);
+    let body_start = ops.offset().0;
 
     let mut reg_alloc = FuncRegisterAllocCtx::init(func);
     let mut fcp = FuncCallPrepProps::new(0);
-
-    // Box each intermediate to keep embedded pointers stable as the vector grows.
-    let mut fcis = Vec::<Box<FuncCallIntermediate>>::new();
 
     for (idx, &instr) in instructions.iter().enumerate() {
         let instr = match instr.instruction_type() {
@@ -251,7 +271,7 @@ fn compile_func(ctx: &Rc<RefCell<CompiledFunctionCtx>>, pkg: &Package) -> Result
             }
         };
 
-        for (s, d) in labels.iter().filter(|&(s, d)| *d == idx) {
+        for (s, _) in labels.iter().filter(|&(_, d)| *d == idx) {
             aarch64!(ops ; => dyn_labels[s]);
         }
 
@@ -270,7 +290,7 @@ fn compile_func(ctx: &Rc<RefCell<CompiledFunctionCtx>>, pkg: &Package) -> Result
 
                 // t = a / b
                 // d = a - (b * t)
-                aarch64!(ops ; udiv X(t), X(a), X(b) ; msub X(d), X(t), X(b), X(a));
+                aarch64!(ops ; sdiv X(t), X(a), X(b) ; msub X(d), X(t), X(b), X(a));
             }
             Inverse(x) => {
                 let s = reg_alloc.ensure(x.src)?;
@@ -299,18 +319,20 @@ fn compile_func(ctx: &Rc<RefCell<CompiledFunctionCtx>>, pkg: &Package) -> Result
             GreaterThan(x) => emit_comparison!(ops, reg_alloc, gt, x),
             GreaterThanOrEqual(x) => emit_comparison!(ops, reg_alloc, ge, x),
             Label(_) => {}
-            UnconditionalJump(x) => {
+            UnconditionalJump(_) => {
                 aarch64!(ops ; b => dyn_labels[&idx]);
             }
             ConditionalJump(x) => {
                 let c = reg_alloc.ensure(x.condition)?;
 
-                if x.condition_true {
-                    aarch64!(ops ; cbz X(c), => dyn_labels[&idx]);
+                if x.condition_true && x.condition_false {
+                    aarch64!(ops ; b => dyn_labels[&idx]);
+                } else if x.condition_true {
+                    aarch64!(ops ; cbnz X(c), => dyn_labels[&idx]);
                 } else if x.condition_false {
                     aarch64!(ops ; cbz X(c), => dyn_labels[&idx]);
                 } else {
-                    unimplemented!();
+                    return Err("Conditional jump has no condition flag".into());
                 }
             }
             PrepareFunctionCall(x) => {
@@ -320,25 +342,39 @@ fn compile_func(ctx: &Rc<RefCell<CompiledFunctionCtx>>, pkg: &Package) -> Result
                 fcp.ireg_ids.push(x.src);
             }
             Invoke(x) => {
-                let intermediate = Box::new(FuncCallIntermediate {
-                    pkg,
-                    ctx: Rc::clone(ctx),
-                    func_id: fcp.func_id,
-                });
-                emit_function_call(&mut ops, &mut reg_alloc, &fcp, &intermediate)?;
-                fcis.push(intermediate);
+                if let Some(symbol) = pkg.symbols.get(&fcp.func_id) {
+                    let Symbol::Function(target) = symbol else {
+                        return Err("Call target is not a function".into());
+                    };
+                    if target.parameters.len() != fcp.ireg_ids.len() {
+                        return Err(format!(
+                            "Expected {} arguments, received {}",
+                            target.parameters.len(),
+                            fcp.ireg_ids.len()
+                        ));
+                    }
+                    for declaration in target
+                        .parameters
+                        .iter()
+                        .chain(std::iter::once(&target.return_declaration))
+                    {
+                        check_register_type(declaration)?;
+                    }
+                }
+                emit_function_call(&mut ops, &mut reg_alloc, &fcp, x.dest, dispatch_bridge)?;
             }
             ReturnWithValue(x) => {
                 let s = reg_alloc.ensure(x.src)?;
-                aarch64!(ops ; mov x0, X(s));
-
-                // Skip branching for the tail function
-                if instructions.len() - 1 < idx {
-                    aarch64!(ops ; b >epilogue);
-                }
+                aarch64!(ops
+                    ; mov x0, X(s)
+                    ; b >epilogue
+                );
             }
-            ReturnWithoutValue(x) => {
-                aarch64!(ops ; b >epilogue);
+            ReturnWithoutValue(_) => {
+                aarch64!(ops
+                    ; mov x0, 0
+                    ; b >epilogue
+                );
             }
             Load(x) => {
                 let constant = pkg
@@ -348,21 +384,41 @@ fn compile_func(ctx: &Rc<RefCell<CompiledFunctionCtx>>, pkg: &Package) -> Result
                     .get(&x.constant_index)
                     .ok_or("Invalid constant index for function")?;
 
-                if !matches!(
-                    BuiltinType::from_repr(constant.type_id),
-                    Some(BuiltinType::Integer)
-                ) {
-                    return Err("Unsupported data type".into());
+                if constant.is_array {
+                    return Err("JIT array constants are unsupported".into());
                 }
-
-                let value = i64::from_le_bytes(
-                    (*constant.raw_value)
-                        .try_into()
-                        .map_err(|_| "Invalid constant value")?,
-                );
+                let value = match BuiltinType::from_repr(constant.type_id) {
+                    Some(BuiltinType::Integer) => u64::from_le_bytes(
+                        constant
+                            .raw_value
+                            .as_slice()
+                            .try_into()
+                            .map_err(|_| "Invalid integer constant")?,
+                    ),
+                    Some(BuiltinType::Boolean)
+                        if matches!(constant.raw_value.as_slice(), [0] | [1]) =>
+                    {
+                        u64::from(constant.raw_value[0])
+                    }
+                    Some(BuiltinType::Byte) if constant.raw_value.len() == 1 => {
+                        u64::from(constant.raw_value[0])
+                    }
+                    Some(BuiltinType::Char) => {
+                        let value = u32::from_le_bytes(
+                            constant
+                                .raw_value
+                                .as_slice()
+                                .try_into()
+                                .map_err(|_| "Invalid character constant")?,
+                        );
+                        char::from_u32(value).ok_or("Invalid character constant")?;
+                        u64::from(value)
+                    }
+                    _ => return Err("Unsupported JIT constant type".into()),
+                };
 
                 let d = reg_alloc.ensure(x.dest)?;
-                emit_load_u64(&mut ops, d, value as u64);
+                emit_load_u64(&mut ops, d, value);
             }
             Copy(x) => {
                 let s = reg_alloc.ensure(x.src)?;
@@ -370,9 +426,9 @@ fn compile_func(ctx: &Rc<RefCell<CompiledFunctionCtx>>, pkg: &Package) -> Result
 
                 aarch64!(ops ; mov X(d), X(s));
             }
-            Clone(x) => todo!(),
-            LoadReference(x) => todo!(),
-            InitializeObject(x) => todo!(),
+            Clone(_) => return Err("JIT clone instruction is unsupported".into()),
+            LoadReference(_) => return Err("JIT reference instruction is unsupported".into()),
+            InitializeObject(_) => return Err("JIT object instruction is unsupported".into()),
             LogicalAnd(x) => {
                 let a = reg_alloc.ensure(x.src_a)?;
                 let b = reg_alloc.ensure(x.src_b)?;
@@ -417,43 +473,43 @@ fn compile_func(ctx: &Rc<RefCell<CompiledFunctionCtx>>, pkg: &Package) -> Result
                     ; cmp X(s), xzr
                     ; cset X(d), eq);
             }
-            LoadField(x) => todo!(),
-            StoreField(x) => todo!(),
-            LoadArray(x) => todo!(),
-            StoreArray(x) => todo!(),
+            LoadField(_) => return Err("JIT LoadField instruction is unsupported".into()),
+            StoreField(_) => return Err("JIT StoreField instruction is unsupported".into()),
+            LoadArray(_) => return Err("JIT LoadArray instruction is unsupported".into()),
+            StoreArray(_) => return Err("JIT StoreArray instruction is unsupported".into()),
         }
     }
 
+    let body_end = ops.offset().0;
+    // aarch64!(ops ; mov x0, 0);
     epilogue_restore_all!(ops);
+    emit_dispatch_bridge(&mut ops, dispatch_bridge);
 
     ops.commit()
-        .map_err(|e| format!("Failed to commit compilation: {}", e))?;
+        .map_err(|error| format!("Failed to commit compilation: {error}"))?;
 
-    let buf = ops
-        .finalize()
-        .map_err(|_| "Failed to finalize compilation".to_string())?;
+    {
+        let reader = ops.reader();
+        let buffer = reader.lock();
+        print_native_instructions(&buffer, body_start..body_end);
+    }
 
-    // print_native_instructions(&buf);
-
-    let result = exec(entry, buf);
-    drop(fcis);
-
-    Ok(result)
+    Ok((ops, entry))
 }
 
-fn exec(entry: AssemblyOffset, buf: ExecutableBuffer) -> u64 {
-    let exec: extern "C" fn() -> u64 = unsafe { mem::transmute(buf.ptr(entry)) };
-
-    let result = exec();
-
-    info!("Excution result: {}", result);
-
-    return result
-}
-
-fn print_native_instructions(buf: &ExecutableBuffer) {
+fn print_native_instructions(buf: &ExecutableBuffer, body: Range<usize>) {
+    if !log::log_enabled!(log::Level::Info) {
+        return;
+    }
     let mut addr = buf.ptr(AssemblyOffset(0)) as u64;
-    for chunk in buf.chunks_exact(4) {
+    for (index, chunk) in buf.chunks_exact(4).enumerate() {
+        let offset = index * 4;
+        if offset == body.start {
+            info!("");
+        }
+        if offset == body.end {
+            info!("");
+        }
         let word = u32::from_le_bytes(chunk.try_into().unwrap());
         if let Ok(inst) = exarmo_aarch64::decode_word(word) {
             info!("{:#x}: {}", addr, inst.at(addr));
@@ -494,22 +550,42 @@ fn init_labels(
     Ok((labels, dyn_labels))
 }
 
-fn invalidate_func(ctx: &mut CompiledFunctionCtx) {
-    ctx.warmed_up = false;
-}
-
-extern "C" fn func_call_handler(intermediate: &FuncCallIntermediate<'_>, x1: u64, x2: u64, x3: u64, x4: u64, x5: u64, x6: u64, x7: u64) -> u64 {
-    info!(
-        "Calling function {} from function {} in package {}",
-        intermediate.func_id,
-        intermediate.ctx.borrow().func_id,
-        intermediate.pkg.descriptor.name
-    );
-
-    match compile_func(&intermediate.ctx, intermediate.pkg) {
-        Ok(res) => return res,
-        Err(err) => panic!("Error executing function: {}", err),
-    }
+// The platform ABI passes the first eight parameters in x0 through x7.
+#[allow(clippy::too_many_arguments)]
+extern "C" fn func_call_handler(
+    a0: u64,
+    a1: u64,
+    a2: u64,
+    a3: u64,
+    a4: u64,
+    a5: u64,
+    a6: u64,
+    a7: u64,
+    function_id: u32,
+    runtime: &RuntimePackage,
+) -> u64 {
+    // Capture values in Rust before lookup or argument conversion. The compiler
+    // preserves their values across any calls needed for dispatch setup.
+    let registers = [a0, a1, a2, a3, a4, a5, a6, a7];
+    // This non-unwinding C boundary aborts on panic. Dispatch failures therefore
+    // fail fast without unwinding through generated instructions.
+    let result = (|| -> Result<u64, String> {
+        let metadata = FunctionMetadata::new(&runtime.package, function_id)?;
+        let function = &metadata.definition;
+        let arguments = registers
+            .iter()
+            .zip(&function.parameters)
+            .map(|(&value, declaration)| decode_register(value, declaration))
+            .collect::<Result<Vec<_>, _>>()?;
+        let result = runtime.invoke(function_id, &FunctionArguments::new(arguments))?;
+        if function.return_declaration.type_id == BuiltinType::None as u32 {
+            Ok(0)
+        } else {
+            let result = result.ok_or("Function did not return its declared value")?;
+            encode_register(&result, &function.return_declaration)
+        }
+    })();
+    result.unwrap_or_else(|error| panic!("Function 0x{function_id:08x} dispatch failed: {error}"))
 }
 
 #[cfg(test)]
@@ -517,122 +593,59 @@ mod tests {
     use super::*;
 
     #[test]
-    fn function_calls_keep_intermediates_alive_and_preserve_registers() {
-        use arc_shared::ginkgo::{Declaration, Function, PackageDescriptor, PackageType};
-        use std::sync::Mutex;
-
-        struct CallLogger(Mutex<Vec<String>>);
-
-        impl log::Log for CallLogger {
-            fn enabled(&self, _: &log::Metadata<'_>) -> bool {
-                true
-            }
-
-            fn log(&self, record: &log::Record<'_>) {
-                self.0.lock().unwrap().push(record.args().to_string());
-            }
-
-            fn flush(&self) {}
-        }
-
-        static LOGGER: CallLogger = CallLogger(Mutex::new(Vec::new()));
-        log::set_logger(&LOGGER).unwrap();
-        log::set_max_level(log::LevelFilter::Info);
-
-        let pkg = Package {
-            descriptor: PackageDescriptor {
-                package_type: PackageType::Executable,
-                name: "JIT call regression".into(),
-                version: 1,
-                entrypoint_function_id: 4_215_669_112,
-                data_alignment_length: 0,
-                root_function_table_entry_position: 0,
-                root_constant_table_entry_position: 0,
-                root_group_table_entry_position: 0,
-                region_table_entry_position: 0,
-            },
-            symbols: BTreeMap::new(),
-            constant_pools: vec![],
-            instructions: vec![],
-        };
-        let ctx = Rc::new(RefCell::new(CompiledFunctionCtx {
-            func_id: pkg.descriptor.entrypoint_function_id,
-            entry_point: 0,
-            length: 0,
-            warmed_up: false,
-        }));
-        let func = Function {
-            code_offset: 0,
-            code_length: 0,
-            return_declaration: Declaration {
-                dimension: 0,
-                mutable: false,
-                type_id: BuiltinType::Integer as u32,
-                allow_none: false,
-            },
-            parameters: vec![],
-            annotation_ids: vec![],
-            generic_type_ids: vec![],
-            register_count: 7,
-            constant_pool: 0,
-        };
-        let mut reg_alloc = FuncRegisterAllocCtx::init(&func);
-        let mut ops = Assembler::new().unwrap();
-        let entry = prologue_save_all!(ops);
-        for register in 0..16 {
-            emit_load_u64(&mut ops, register, 100 + u64::from(register));
-        }
-
-        let mut intermediates = Vec::new();
-        for index in 0..32 {
-            let prep = FuncCallPrepProps {
-                ireg_ids: vec![6, 5, 4, 3, 2, 1, 0],
-                func_id: 3_727_227_955 + index,
-            };
-            let intermediate = Box::new(FuncCallIntermediate {
-                pkg: &pkg,
-                ctx: Rc::clone(&ctx),
-                func_id: prep.func_id,
-            });
-            emit_function_call(&mut ops, &mut reg_alloc, &prep, &intermediate).unwrap();
-            intermediates.push(intermediate);
-        }
-
-        // Return zero only if all caller-saved data registers survived every call.
-        emit_load_u64(&mut ops, 16, 0);
-        for register in 0..16 {
+    fn argument_moves_use_only_registers_and_handle_overlaps() {
+        let cases: &[&[u8]] = &[
+            &[],
+            &[0],
+            &[1, 0],
+            &[1, 2, 0],
+            &[0, 1, 2, 3, 4, 5, 6, 7],
+            &[7, 6, 5, 4, 3, 2, 1, 0],
+            &[1, 2, 3, 4, 5, 6, 7, 0],
+            &[0, 0, 0, 0, 0, 0, 0, 0],
+            &[1, 0, 1, 0, 5, 4, 5, 4],
+            &[10, 0, 11, 2, 12, 4, 15, 6],
+        ];
+        let values: [u64; 16] = std::array::from_fn(|index| 0x1234_5678_9abc_de00 + index as u64);
+        for &sources in cases {
+            let mut ops = Assembler::new().unwrap();
+            // Test entry receives input and output arrays through the C ABI.
             aarch64!(ops
-                ; sub x17, XSP(register), 100 + u32::from(register)
-                ; orr x16, x16, x17
+                ; mov x16, x0
+                ; mov x17, x1
+                ; ldp x0, x1, [x16]
+                ; ldp x2, x3, [x16, #16]
+                ; ldp x4, x5, [x16, #32]
+                ; ldp x6, x7, [x16, #48]
+                ; ldp x10, x11, [x16, #80]
+                ; ldp x12, x13, [x16, #96]
+                ; ldp x14, x15, [x16, #112]
             );
+            let start = ops.offset().0;
+            emit_argument_moves(&mut ops, sources);
+            let end = ops.offset().0;
+            aarch64!(ops
+                ; stp x0, x1, [x17]
+                ; stp x2, x3, [x17, #16]
+                ; stp x4, x5, [x17, #32]
+                ; stp x6, x7, [x17, #48]
+                ; ret
+            );
+            let buffer = ops.finalize().unwrap();
+            for chunk in buffer[start..end].chunks_exact(4) {
+                let word = u32::from_le_bytes(chunk.try_into().unwrap());
+                // Every argument instruction must be a register-to-register MOV.
+                assert_eq!(word & 0xffe0_ffe0, 0xaa00_03e0);
+            }
+            let run: unsafe extern "C" fn(*const u64, *mut u64) =
+                unsafe { std::mem::transmute(buffer.ptr(AssemblyOffset(0))) };
+            let mut result = [0; 8];
+            unsafe { run(values.as_ptr(), result.as_mut_ptr()) };
+            let expected = std::array::from_fn(|index| {
+                values[sources.get(index).copied().unwrap_or(index as u8) as usize]
+            });
+            assert_eq!(result, expected, "sources {sources:?}");
         }
-        aarch64!(ops ; mov x0, x16);
-        epilogue_restore_all!(ops);
-        let buf = ops.finalize().unwrap();
-        let run: extern "C" fn() -> u64 = unsafe { mem::transmute(buf.ptr(entry)) };
-        assert_eq!(run(), 0);
-
-        let calls = LOGGER.0.lock().unwrap();
-        for intermediate in &intermediates {
-            let expected = format!(
-                "Calling function {} from function {} in package {}",
-                intermediate.func_id,
-                ctx.borrow().func_id,
-                pkg.descriptor.name
-            );
-            assert!(
-                calls.contains(&expected),
-                "Missing call information: {expected}"
-            );
-        }
-
-        let prep = FuncCallPrepProps {
-            ireg_ids: vec![0; 8],
-            func_id: 0,
-        };
-        let mut ops = Assembler::new().unwrap();
-        assert!(emit_function_call(&mut ops, &mut reg_alloc, &prep, &intermediates[0]).is_err());
-        assert_eq!(ops.offset().0, 0);
     }
 
     #[test]

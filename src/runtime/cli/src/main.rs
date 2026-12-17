@@ -1,12 +1,13 @@
 use crate::command_line_options::Args;
 use crate::dispatcher::cmdec::decode;
 use crate::dispatcher::instruction_set::DecodedPackage;
-use arc_jit_aarch64::context::CompiledFunctionCtx;
+use arc_jit_aarch64::context::JitFunctionContext;
 use arc_shared::common::options::cmdec_options::CmdecOptions;
 use clap::Parser;
 use log::{debug, error, info};
 use mimalloc::MiMalloc;
-use std::{cell::RefCell, process::exit, rc::Rc};
+use std::process::exit;
+use std::rc::Rc;
 
 mod command_line_options;
 mod dispatcher;
@@ -115,17 +116,28 @@ fn main() {
                     exit(1);
                 };
 
-                let ctx = match CompiledFunctionCtx::init(&package, &decode_jit_command.func_id) {
-                    Ok(ctx) => Rc::new(RefCell::new(ctx)),
-                    Err(e) => {
-                        error!("Error creating context for function using JIT: {}", e);
+                let runtime =
+                    arc_executor::ginkgo::runtime_package(package).unwrap_or_else(|error| {
+                        error!("Error preparing runtime package: {}", error);
+                        exit(1);
+                    });
+                match JitFunctionContext::compile(&runtime.package, decode_jit_command.func_id) {
+                    Ok(context) => {
+                        runtime
+                            .register(Rc::new(context))
+                            .expect("Failed to register function for runtime package");
+
+                        runtime
+                            .invoke(decode_jit_command.func_id, &Default::default())
+                            .unwrap_or_else(|err| {
+                                error!("Error invoking JIT function: {}", err);
+                                exit(1);
+                            });
+                    }
+                    Err(error) => {
+                        error!("Error compiling JIT function: {}", error);
                         exit(1);
                     }
-                };
-
-                if let Err(e) = CompiledFunctionCtx::compile(&ctx, &package) {
-                    error!("Error compiling function using JIT: {}", e);
-                    exit(1);
                 }
             }
         },

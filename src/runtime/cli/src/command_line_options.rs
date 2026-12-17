@@ -46,7 +46,7 @@ pub struct DecodeCommand {
 }
 
 #[derive(Parser, Debug)]
-#[command(about = "Decode package function and translate to JIT")]
+#[command(about = "Compile a package function and display its native body without executing")]
 pub struct DecodeJitCommand {
     #[clap(required = true, help = "Path to the package file")]
     pub path: PathBuf,

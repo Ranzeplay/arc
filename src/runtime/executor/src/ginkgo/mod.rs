@@ -1,4 +1,6 @@
 mod constant;
+pub mod context;
+pub use context::{InterpretedFunctionContext, runtime_package};
 mod instruction_macros;
 pub mod pipeline;
 
