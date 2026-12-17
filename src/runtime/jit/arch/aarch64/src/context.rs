@@ -1,13 +1,14 @@
 use std::cell::RefCell;
+use std::ops::Range;
 
+use crate::{context::FuncRegisterUsage::Free, lifecycle::compile_func};
 use arc_jit_shared::{
     FunctionArguments, FunctionContext, FunctionMetadata, FunctionResult, RuntimePackage,
     check_register_type, decode_register, encode_register,
 };
 use arc_shared::ginkgo::{BuiltinType, Function, Package};
 use dynasmrt::{AssemblyOffset, aarch64::Assembler};
-
-use crate::{context::FuncRegisterUsage::Free, lifecycle::compile_func};
+use log::info;
 
 /// Owns committed native code and retains the assembler for future changes.
 /// No assembler borrow is held while generated code executes.
@@ -15,6 +16,7 @@ pub struct JitFunctionContext {
     pub metadata: FunctionMetadata,
     pub assembler: RefCell<Assembler>,
     pub entry_offset: AssemblyOffset,
+    pub body_range: Range<usize>,
 }
 
 impl JitFunctionContext {
@@ -31,12 +33,27 @@ impl JitFunctionContext {
         {
             check_register_type(declaration)?;
         }
-        let (assembler, entry_offset) = compile_func(package, &metadata)?;
+        let (assembler, entry_offset, body_range) = compile_func(package, &metadata)?;
         Ok(Self {
             metadata,
             assembler: RefCell::new(assembler),
             entry_offset,
+            body_range,
         })
+    }
+
+    pub fn print_instructions(&self, core_only: bool) {
+        info!(
+            "=== Native instructions {}",
+            if core_only {
+                "(without stubs)"
+            } else {
+                "(full)"
+            }
+        );
+        let reader = self.assembler.borrow().reader();
+        let buffer = reader.lock();
+        crate::lifecycle::print_native_instructions(&buffer, self.body_range.clone(), core_only);
     }
 }
 

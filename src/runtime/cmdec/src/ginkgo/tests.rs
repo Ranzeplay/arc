@@ -272,7 +272,9 @@ fn load_index_must_exist_in_the_functions_unit_pool() {
     let pools = vec![vec![(0, 2, 1i64.to_le_bytes().to_vec())], vec![]];
     let error = decode(&package(&symbols, &pools, &code.repeat(2))).unwrap_err();
     assert!(
-        error.contains("Invalid constant index 0 in pool 1 for function 11"),
+        error.contains(
+            "Invalid constant index 0x00000000 in pool 0x00000001 for function 0x0000000B"
+        ),
         "{error}"
     );
 }

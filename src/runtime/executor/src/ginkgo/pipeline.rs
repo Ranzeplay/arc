@@ -85,7 +85,10 @@ pub(crate) fn exec_func_with_runtime(
 ) -> Result<Option<Rc<RefCell<DataValue>>>, String> {
     let package = &runtime.package;
     if func.code_length == 0 {
-        error!("Function {} is external and cannot be executed", func_id);
+        error!(
+            "Function 0x{:08X} is external and cannot be executed",
+            func_id
+        );
         return Err("Function is external and cannot be executed".to_string());
     }
 
@@ -104,7 +107,7 @@ pub(crate) fn exec_func_with_runtime(
             .filter(|(index, _)| instruction_range.contains(index))
             .map(|(target_index, _)| target_index)
             .ok_or_else(|| {
-                format!("Invalid jump displacement {displacement} in function {func_id}")
+                format!("Invalid jump displacement {displacement} in function 0x{func_id:08X}")
             })
     };
 

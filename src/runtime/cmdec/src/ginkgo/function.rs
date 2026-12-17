@@ -18,7 +18,7 @@ pub fn validate_functions(package: &Package, code_length: usize) -> Result<(), S
         };
         expect!(
             (function.constant_pool as usize) < package.constant_pools.len(),
-            format!("Invalid constant pool for function {}", id)
+            format!("Invalid constant pool for function 0x{:08X}", id)
         );
 
         // Skip external declaration
@@ -34,7 +34,7 @@ pub fn validate_functions(package: &Package, code_length: usize) -> Result<(), S
             end <= code_length
                 && boundaries.contains(&function.code_offset)
                 && boundaries.contains(&end),
-            format!("Invalid code range for function {}", id)
+            format!("Invalid code range for function 0x{:08X}", id)
         );
 
         ranges.push((function.code_offset, end));
@@ -48,7 +48,7 @@ pub fn validate_functions(package: &Package, code_length: usize) -> Result<(), S
                     expect!(
                         package.constant_pools[function.constant_pool as usize].contains_key(index),
                         format!(
-                            "Invalid constant index {} in pool {} for function {} at {}",
+                            "Invalid constant index 0x{:08X} in pool 0x{:08X} for function 0x{:08X} at {}",
                             index, function.constant_pool, id, i.offset
                         )
                     );
@@ -69,7 +69,10 @@ pub fn validate_functions(package: &Package, code_length: usize) -> Result<(), S
                         target.is_some_and(|t| {
                             t >= function.code_offset && t < end && boundaries.contains(&t)
                         }),
-                        format!("Invalid jump target in function {} at {}", id, i.offset)
+                        format!(
+                            "Invalid jump target in function 0x{:08X} at {}",
+                            id, i.offset
+                        )
                     );
                 }
             }

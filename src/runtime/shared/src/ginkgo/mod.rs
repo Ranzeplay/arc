@@ -2,6 +2,7 @@ use serde::Deserialize;
 use std::collections::BTreeMap;
 use strum_macros::FromRepr;
 
+mod display;
 mod opcode;
 pub use opcode::Opcode;
 
@@ -73,7 +74,7 @@ pub struct Package {
     pub instructions: Vec<Instruction>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct PackageDescriptor {
     pub package_type: PackageType,
     pub name: String,
@@ -86,7 +87,7 @@ pub struct PackageDescriptor {
     pub region_table_entry_position: u64,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct Declaration {
     pub dimension: i32,
     pub mutable: bool,
@@ -94,7 +95,7 @@ pub struct Declaration {
     pub allow_none: bool,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub enum Symbol {
     Namespace,
     Function(Function),
@@ -120,7 +121,7 @@ pub enum Symbol {
     GenericTypeParameter(u32),
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct Function {
     pub code_offset: usize,
     pub code_length: usize,

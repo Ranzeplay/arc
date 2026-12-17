@@ -42,13 +42,26 @@ impl DecodedPackage {
         Err("Unrecognized package format".to_string())
     }
 
-    pub fn execute(&self, repeat: u32, args: Vec<String>, verbose: bool) -> Result<i32, String> {
+    pub fn execute(
+        self,
+        repeat: u32,
+        args: Vec<String>,
+        verbose: bool,
+        jit: bool,
+    ) -> Result<i32, String> {
         match self {
             Self::Acorn(package) => {
-                super::acorn::AcornInstructionSet::execute(package, repeat, args, verbose)
+                if jit {
+                    return Err("JIT execution requires a Ginkgo package".into());
+                }
+                super::acorn::AcornInstructionSet::execute(&package, repeat, args, verbose)
             }
             Self::Ginkgo(package) => {
-                super::ginkgo::GinkgoInstructionSet::execute(package, repeat, args, verbose)
+                if jit {
+                    super::ginkgo::execute_jit(package, repeat)
+                } else {
+                    super::ginkgo::GinkgoInstructionSet::execute(&package, repeat, args, verbose)
+                }
             }
         }
     }

@@ -9,7 +9,9 @@ execution, allowing nested and recursive calls.
 range. `JitFunctionContext` stores function metadata, a committed AArch64
 `Assembler` in a `RefCell`, and its host entry offset. Compilation finishes before
 the context is registered. The assembler remains owned by the context throughout
-execution. There is no compilation-state enum or automatic compilation policy.
+execution. It also retains the native body range for disassembly. Compilation is
+silent, and `print_instructions` explicitly displays the generated code. There is
+no compilation-state enum or automatic compilation policy.
 
 ## Creating a mixed runtime
 
@@ -82,15 +84,69 @@ in JIT code require a package function declaration for scalar argument and retur
 conversion. Interpreted standard-library calls continue to support lookup without
 that declaration.
 
-## Validation
+## CLI
 
-`decode-jit <package> <function-id>` initializes every package function with an
-interpreted context in the `BTreeMap` registry, compiles and replaces the selected
-entry, and invokes it with no arguments. External functions continue to use the
-standard-library registry. The disassembly shows all generated instructions, including the runtime reentry
-wrapper, function prologue and epilogue, and dispatch bridge. Blank lines before
-and after the translated body separate it from the surrounding code. Instruction
-addresses remain those of the generated code.
+```sh
+arc_cli exec package.arc
+arc_cli exec package.arc --jit --repeat 2
+arc_cli decode global package.arc -c -s -f -i -d
+arc_cli decode local package.arc 42 -c -s -f -i -d -r
+arc_cli decode local package.arc 0x2a --jit
+arc_cli decode local package.arc 0x2a --jit --core
+```
+
+`exec` runs the package. With `-j` or `--jit`, it initializes all package-defined
+functions as interpreted contexts in the `BTreeMap` registry, eagerly compiles and
+replaces every function with a body, then invokes the entry point. Compilation
+finishes before execution and is reused for `--repeat`. A compilation failure in
+any function stops execution, including a function that is never called. External
+functions retain standard-library lookup. Execution does not print disassembly.
+The existing scalar JIT signature and instruction restrictions still apply.
+
+`decode global` preserves the original whole-package views. `decode local`
+requires a decimal or hexadecimal function ID and supports the same view flags.
+Displayed function, constant, and constant-pool IDs use hexadecimal with a `0x`
+prefix and eight digits, including references in instructions, metadata, and
+diagnostics. Symbol names remain visible when source mappings are provided.
+Constant values and register numbers retain their existing representation.
+
+Symbols use single-line summaries. Function signatures show readable builtin type
+names and retain code offsets, byte lengths, register counts, and pool IDs.
+Declarations use `mut` for mutable values, `[]` for arrays, `[2D]` for higher-rank
+arrays, and `?` for nullable values. Custom types keep their hexadecimal IDs.
+Groups and enums show their nonempty reference lists. Empty annotations and
+generic lists are omitted. The same compact formatting applies to `Symbol`,
+`Function`, and `Declaration` debug output.
+
+```text
+#0x0000002A: Function (int) -> int | code 0x00000000+4 | registers 2 | pool 0x00000000
+#0x0000002B: GroupField mut char[]?
+#0x0000002E: Enum | members [0x0000002F]
+```
+Its instructions and raw bytes cover only the selected function. Its constants
+cover that function's constant pool, retaining the original pool index. Its
+function table and descriptor show the selected function's metadata. Its symbol
+view includes the selected function, directly referenced symbols, declaration
+types, annotations, generic parameters, and constant-pool types. Source mappings
+continue to provide names and source paths. Local mode defaults to bytecode
+instructions when no view flag is given.
+
+With `decode local --jit`, the instruction view is the selected function's native
+code. It compiles without registering or invoking the function, even when the
+function requires arguments. Other requested views remain scoped to that function.
+The disassembly includes the runtime reentry wrapper, function prologue and
+epilogue, and dispatch bridge. Blank lines before and after the translated body
+separate it from the surrounding code. Addresses remain those of the generated
+code. Adding `--core` shows only the translated function body, excluding the
+entry wrapper, prologue, epilogue, and dispatch bridge. Call setup inside the body
+remains visible. Other selected views are unchanged. Bytecode decoding already
+shows only the body, so `--core` does not change its output. `decode-jit` and
+`execute` have been replaced by these commands.
+
+Global decoding and interpreted execution retain Acorn support. Local decoding
+and JIT execution use Ginkgo packages.
+
+## Validation
 
 Run `cargo test --workspace --offline` from `src/runtime`. AArch64 tests execute
 mixed calls, recursion without live caller values, zero through eight arguments,

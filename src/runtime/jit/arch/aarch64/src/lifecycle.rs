@@ -228,7 +228,7 @@ fn emit_dispatch_bridge(ops: &mut Assembler, dispatch_bridge: DynamicLabel) {
 pub(crate) fn compile_func(
     pkg: &Package,
     metadata: &FunctionMetadata,
-) -> Result<(Assembler, AssemblyOffset), String> {
+) -> Result<(Assembler, AssemblyOffset, Range<usize>), String> {
     let func = &metadata.definition;
     let end = func
         .code_offset
@@ -488,26 +488,26 @@ pub(crate) fn compile_func(
     ops.commit()
         .map_err(|error| format!("Failed to commit compilation: {error}"))?;
 
-    {
-        let reader = ops.reader();
-        let buffer = reader.lock();
-        print_native_instructions(&buffer, body_start..body_end);
-    }
-
-    Ok((ops, entry))
+    Ok((ops, entry, body_start..body_end))
 }
 
-fn print_native_instructions(buf: &ExecutableBuffer, body: Range<usize>) {
+pub(crate) fn print_native_instructions(
+    buf: &ExecutableBuffer,
+    body: Range<usize>,
+    core_only: bool,
+) {
     if !log::log_enabled!(log::Level::Info) {
         return;
     }
-    let mut addr = buf.ptr(AssemblyOffset(0)) as u64;
-    for (index, chunk) in buf.chunks_exact(4).enumerate() {
-        let offset = index * 4;
-        if offset == body.start {
+    let start = if core_only { body.start } else { 0 };
+    let end = if core_only { body.end } else { buf.len() };
+    let mut addr = buf.ptr(AssemblyOffset(start)) as u64;
+    for (index, chunk) in buf[start..end].chunks_exact(4).enumerate() {
+        let offset = start + index * 4;
+        if !core_only && offset == body.start {
             info!("");
         }
-        if offset == body.end {
+        if !core_only && offset == body.end {
             info!("");
         }
         let word = u32::from_le_bytes(chunk.try_into().unwrap());

@@ -1,31 +1,102 @@
 use arc_shared::common::options::cmdec_options::CmdecOptions;
 use arc_shared::ginkgo::*;
 use log::info;
+use std::collections::BTreeSet;
 
 pub(crate) fn print(package: &Package, opt: &CmdecOptions, source: Option<&SourceInfo>) {
+    print_views(package, opt, source, None);
+}
+
+pub fn print_function(
+    package: &Package,
+    opt: &CmdecOptions,
+    source: Option<&SourceInfo>,
+    id: u32,
+) -> Result<(), String> {
+    let function = match package.symbols.get(&id) {
+        Some(Symbol::Function(function)) => function,
+        Some(_) => return Err(format!("Symbol #0x{id:08X} is not a function")),
+        None => return Err(format!("Function #0x{id:08X} not found")),
+    };
+    print_views(package, opt, source, Some((id, function)));
+    Ok(())
+}
+
+fn print_views(
+    package: &Package,
+    opt: &CmdecOptions,
+    source: Option<&SourceInfo>,
+    local: Option<(u32, &Function)>,
+) {
+    let instructions = package
+        .instructions
+        .iter()
+        .filter(|instruction| {
+            local.is_none_or(|(_, function)| {
+                function.code_length > 0
+                    && instruction.offset >= function.code_offset
+                    && instruction.offset - function.code_offset < function.code_length
+            })
+        })
+        .collect::<Vec<_>>();
+    let mut related_symbols = BTreeSet::new();
+    if let Some((id, function)) = local {
+        related_symbols.insert(id);
+        related_symbols.extend(function.annotation_ids.iter().copied());
+        related_symbols.extend(function.generic_type_ids.iter().copied());
+        related_symbols.insert(function.return_declaration.type_id);
+        related_symbols.extend(
+            function
+                .parameters
+                .iter()
+                .map(|parameter| parameter.type_id),
+        );
+        if let Some(pool) = package.constant_pools.get(function.constant_pool as usize) {
+            related_symbols.extend(pool.values().map(|constant| constant.type_id));
+        }
+        for instruction in &instructions {
+            for operand in &instruction.operands {
+                if let Operand::Symbol(id) = operand {
+                    related_symbols.insert(*id);
+                }
+            }
+        }
+    }
     if opt.print_package_descriptor {
-        info!("Ginkgo package\n{:#?}", package.descriptor);
+        if let Some((id, function)) = local {
+            info!("{}: {}", symbol_name(id, source), function);
+        } else {
+            info!("Ginkgo package\n{:#?}", package.descriptor);
+        }
     }
     if opt.print_symbols {
         info!("=== Symbols");
         for (id, symbol) in &package.symbols {
-            info!("{}: {:?}", symbol_name(*id, source), symbol);
+            if local.is_none() || related_symbols.contains(id) {
+                info!("{}: {}", symbol_name(*id, source), symbol);
+            }
         }
     }
     if opt.print_functions {
         info!("=== Function table");
         for (id, symbol) in &package.symbols {
+            if local.is_some_and(|(selected, _)| selected != *id) {
+                continue;
+            }
             if let Symbol::Function(function) = symbol {
-                info!("{}: {:?}", symbol_name(*id, source), function);
+                info!("{}: {}", symbol_name(*id, source), function);
             }
         }
     }
     if opt.print_constants {
         for (pool, constants) in package.constant_pools.iter().enumerate() {
-            info!("=== Constant pool {}", pool);
+            if local.is_some_and(|(_, function)| function.constant_pool as usize != pool) {
+                continue;
+            }
+            info!("=== Constant pool 0x{:08X}", pool);
             for (id, constant) in constants {
                 info!(
-                    "{}: type {}{} = {}",
+                    "0x{:08X}: type {}{} = {}",
                     id,
                     constant.type_id,
                     if constant.is_array { "[]" } else { "" },
@@ -36,11 +107,11 @@ pub(crate) fn print(package: &Package, opt: &CmdecOptions, source: Option<&Sourc
     }
     if opt.print_instructions {
         info!("=== Instructions (section-relative offsets; function-local jump targets)");
-        for instruction in &package.instructions {
+        for instruction in &instructions {
             if let Some((id, Symbol::Function(function))) = package.symbols.iter().find(|(_, symbol)| {
                 matches!(symbol, Symbol::Function(f) if f.code_length > 0 && f.code_offset == instruction.offset)
             }) {
-                info!("Function {}: offset {}, length {}, registers {}, constant pool {}{}",
+                info!("Function {}: offset {}, length {}, registers {}, constant pool 0x{:08X}{}",
                     symbol_name(*id, source), function.code_offset, function.code_length,
                     function.register_count, function.constant_pool,
                     source.and_then(|s| s.function_sources.get(id)).map(|s| format!(", source {}", s)).unwrap_or_default());
@@ -51,7 +122,7 @@ pub(crate) fn print(package: &Package, opt: &CmdecOptions, source: Option<&Sourc
                 .map(|operand| match operand {
                     Operand::Register(id) => format!("r{}", id),
                     Operand::Symbol(id) => symbol_name(*id, source),
-                    Operand::Constant(id) => format!("const[{}]", id),
+                    Operand::Constant(id) => format!("const[0x{id:08X}]"),
                     Operand::Address(value) => format!("relative {:+}", value),
                     Operand::Dimension(value) => format!("dim {}", value),
                 })
@@ -77,12 +148,25 @@ pub(crate) fn print(package: &Package, opt: &CmdecOptions, source: Option<&Sourc
             );
         }
     }
+    if opt.print_raw_bytes
+        && let Some((id, _)) = local
+    {
+        let raw = instructions
+            .iter()
+            .flat_map(|instruction| instruction.raw.iter().copied())
+            .collect::<Vec<_>>();
+        info!(
+            "Raw instructions for function {}\n{:02X?}",
+            symbol_name(id, source),
+            raw
+        );
+    }
 }
 
 fn symbol_name(id: u32, source: Option<&SourceInfo>) -> String {
     match source.and_then(|s| s.symbol_mapping.get(&id)) {
-        Some(name) => format!("#{} ({})", id, name),
-        None => format!("#{}", id),
+        Some(name) => format!("#0x{id:08X} ({name})"),
+        None => format!("#0x{id:08X}"),
     }
 }
 

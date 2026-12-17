@@ -12,6 +12,7 @@ mod symbol;
 mod tests;
 
 pub(crate) use display::print;
+pub use display::print_function;
 use reader::Reader;
 
 use crate::ginkgo::{
@@ -118,7 +119,7 @@ fn decode_payload(stream: &[u8]) -> Result<Package, String> {
             };
             expect!(
                 constants.insert(id, constant).is_none(),
-                format!("Duplicate constant index: {}", id)
+                format!("Duplicate constant index: 0x{:08X}", id)
             );
         }
         constant_pools.push(constants);

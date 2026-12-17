@@ -42,7 +42,31 @@ impl InstructionSet for GinkgoInstructionSet {
     }
 }
 
-fn read_source_info(path: &Path) -> Result<SourceInfo, String> {
+pub(super) fn execute_jit(package: GinkgoPackage, repeat: u32) -> Result<i32, String> {
+    use arc_jit_aarch64::context::JitFunctionContext;
+    use arc_shared::ginkgo::{PackageType, Symbol};
+    use std::rc::Rc;
+
+    if package.descriptor.package_type == PackageType::Library {
+        return Err("Library packages cannot be executed".into());
+    }
+    let entry_id = package.descriptor.entrypoint_function_id;
+    let runtime = arc_executor::ginkgo::runtime_package(package)?;
+    runtime.function(entry_id)?;
+    for (&id, symbol) in &runtime.package.symbols {
+        if matches!(symbol, Symbol::Function(function) if function.code_length > 0) {
+            let function = JitFunctionContext::compile(&runtime.package, id)
+                .map_err(|error| format!("Failed to JIT compile function #0x{id:08X}: {error}"))?;
+            runtime.register(Rc::new(function))?;
+        }
+    }
+    for _ in 0..repeat {
+        runtime.invoke(entry_id, &Default::default())?;
+    }
+    Ok(0)
+}
+
+pub(super) fn read_source_info(path: &Path) -> Result<SourceInfo, String> {
     let bytes = std::fs::read(path).map_err(|error| error.to_string())?;
     let info: SourceInfo = serde_json::from_slice(&bytes).map_err(|error| error.to_string())?;
     if info.instruction_set != "arc-ginkgo" {

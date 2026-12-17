@@ -1,74 +1,116 @@
-use clap::{Parser, Subcommand};
+use clap::{Args as ClapArgs, Parser, Subcommand};
 use std::path::PathBuf;
 
 #[derive(Parser, Debug)]
 #[command(about = "Arc Runtime CLI", arg_required_else_help(true))]
 pub struct Args {
-    #[clap(subcommand)]
+    #[command(subcommand)]
     pub subcommand: Option<Subcommands>,
-    #[clap(short, long, help = "Verbose output")]
+    #[arg(short, long, global = true, help = "Verbose output")]
     pub verbose: bool,
-    #[clap(long, help = "Print version information")]
+    #[arg(long, help = "Print version information")]
     pub version: bool,
 }
 
 #[derive(Debug, Subcommand)]
 pub enum Subcommands {
-    Decode(DecodeCommand),
-    DecodeJit(DecodeJitCommand),
-    Execute(ExecuteCommand),
+    #[command(about = "Execute a package")]
+    Exec(ExecuteCommand),
+    #[command(subcommand, about = "Inspect package content without executing")]
+    Decode(DecodeScope),
 }
 
-#[derive(Parser, Debug)]
-#[command(about = "Decode package content but not execute")]
-pub struct DecodeCommand {
-    #[clap(required = true, help = "Path to the package file")]
-    pub path: PathBuf,
-    #[clap(short = 'm', long, help = "Source information for the package file")]
+#[derive(Debug, Subcommand)]
+pub enum DecodeScope {
+    #[command(about = "Decode the complete package")]
+    Global(DecodeCommand),
+    #[command(about = "Decode one Ginkgo function and its associated views")]
+    Local(LocalDecodeCommand),
+}
+
+#[derive(ClapArgs, Debug)]
+pub struct DecodeViews {
+    #[arg(short = 'm', long, help = "Source information for the package file")]
     pub source_info: Option<PathBuf>,
-    #[clap(short, long, help = "Show constant table", default_value = "false")]
+    #[arg(short, long, help = "Show constants")]
     pub constants: bool,
-    #[clap(short, long, help = "Show symbol table", default_value = "false")]
+    #[arg(short, long, help = "Show symbols")]
     pub symbols: bool,
-    #[clap(
-        short = 'f',
-        long,
-        help = "Show function table",
-        default_value = "false"
-    )]
+    #[arg(short, long, help = "Show function metadata")]
     pub functions: bool,
-    #[clap(short, long, help = "Show instructions", default_value = "false")]
+    #[arg(short, long, help = "Show instructions")]
     pub instructions: bool,
-    #[clap(short, long, help = "Show package descriptor", default_value = "false")]
+    #[arg(short, long, help = "Show descriptor")]
     pub descriptor: bool,
-    #[clap(short, long, help = "Show raw bytes", default_value = "false")]
+    #[arg(short, long, help = "Show raw bytes")]
     pub raw: bool,
 }
 
-#[derive(Parser, Debug)]
-#[command(about = "Compile a package function and display its native body without executing")]
-pub struct DecodeJitCommand {
-    #[clap(required = true, help = "Path to the package file")]
-    pub path: PathBuf,
-    #[clap(short = 'm', long, help = "Source information for the package file")]
-    pub source_info: Option<PathBuf>,
-    #[clap(required = true, help = "Function id")]
-    pub func_id: u32,
+impl DecodeViews {
+    pub fn any_selected(&self) -> bool {
+        self.constants
+            || self.symbols
+            || self.functions
+            || self.instructions
+            || self.descriptor
+            || self.raw
+    }
 }
 
-// Run subcommand
-#[derive(Parser, Debug)]
-#[command(about = "Execute package")]
-pub struct ExecuteCommand {
-    #[clap(required = true, help = "Path to the package file")]
+#[derive(ClapArgs, Debug)]
+pub struct DecodeCommand {
+    #[arg(help = "Path to the package file")]
     pub path: PathBuf,
-    #[clap(
+    #[command(flatten)]
+    pub views: DecodeViews,
+}
+
+#[derive(ClapArgs, Debug)]
+pub struct LocalDecodeCommand {
+    #[arg(help = "Path to the package file")]
+    pub path: PathBuf,
+    #[arg(value_parser = parse_function_id, help = "Function ID in decimal or hexadecimal (0x)")]
+    pub function_id: u32,
+    #[arg(
         short,
         long,
-        help = "Repeat execution for specific times",
-        default_value("1")
+        help = "Compile and show native instructions without executing"
     )]
+    pub jit: bool,
+    #[arg(
+        short = 'C',
+        long,
+        requires = "jit",
+        help = "Show only the function body in native instruction output"
+    )]
+    pub core: bool,
+    #[command(flatten)]
+    pub views: DecodeViews,
+}
+
+fn parse_function_id(value: &str) -> Result<u32, String> {
+    match value
+        .strip_prefix("0x")
+        .or_else(|| value.strip_prefix("0X"))
+    {
+        Some(hex) => u32::from_str_radix(hex, 16),
+        None => value.parse(),
+    }
+    .map_err(|_| format!("Invalid function ID '{value}'"))
+}
+
+#[derive(ClapArgs, Debug)]
+pub struct ExecuteCommand {
+    #[arg(help = "Path to the package file")]
+    pub path: PathBuf,
+    #[arg(
+        short = 'j',
+        long,
+        help = "Eagerly JIT compile all package functions before executing"
+    )]
+    pub jit: bool,
+    #[arg(short, long, default_value_t = 1, help = "Number of executions")]
     pub repeat: u32,
-    #[clap(help = "Arguments to pass to the package")]
+    #[arg(help = "Arguments to pass to the package")]
     pub args: Vec<String>,
 }
