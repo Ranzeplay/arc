@@ -44,7 +44,7 @@ fn emit_load_u64(ops: &mut Assembler, register: u8, value: u64) {
     }
 }
 
-macro_rules! prologue_save_all {
+macro_rules! save_callee_registers {
     ($ops:ident) => {{
         let entry = $ops.offset();
         aarch64!($ops
@@ -65,7 +65,7 @@ macro_rules! prologue_save_all {
     }};
 }
 
-macro_rules! epilogue_restore_all {
+macro_rules! restore_callee_registers {
     ($ops:ident) => {
         aarch64!($ops
             ; epilogue:
@@ -81,6 +81,36 @@ macro_rules! epilogue_restore_all {
             ; ldp x19, x20, [sp, #16]
             ; ldp x29, x30, [sp], #176
             ; ret
+        );
+    };
+}
+
+macro_rules! save_caller_registers {
+    ($ops:ident) => {
+        aarch64!($ops
+            ; stp x0,  x1,  [sp, #-128]!
+            ; stp x2,  x3,  [sp, #16]
+            ; stp x4,  x5,  [sp, #32]
+            ; stp x6,  x7,  [sp, #48]
+            ; stp x8,  x9,  [sp, #64]
+            ; stp x10, x11, [sp, #80]
+            ; stp x12, x13, [sp, #96]
+            ; stp x14, x15, [sp, #112]
+        );
+    };
+}
+
+macro_rules! restore_caller_registers {
+    ($ops:ident) => {
+        aarch64!($ops
+            ; ldp x14, x15, [sp, #112]
+            ; ldp x12, x13, [sp, #96]
+            ; ldp x10, x11, [sp, #80]
+            ; ldp x8,  x9,  [sp, #64]
+            ; ldp x6,  x7,  [sp, #48]
+            ; ldp x4,  x5,  [sp, #32]
+            ; ldp x2,  x3,  [sp, #16]
+            ; ldp x0,  x1,  [sp], #128
         );
     };
 }
@@ -164,7 +194,7 @@ fn emit_function_call(
     reg_alloc: &mut FuncRegisterAllocCtx,
     prep: &FuncCallPrepProps,
     destination: u16,
-    dispatch_bridge: DynamicLabel,
+    dispatch_label: DynamicLabel,
 ) -> Result<(), String> {
     let sources = prep
         .ireg_ids
@@ -172,22 +202,30 @@ fn emit_function_call(
         .map(|&register| reg_alloc.ensure(register))
         .collect::<Result<Vec<_>, _>>()?;
     let destination = reg_alloc.ensure(destination)?;
+
+    save_caller_registers!(ops);
     emit_argument_moves(ops, &sources);
+    // Pass the target function ID to package function dispatch in x16.
     emit_load_u32(ops, 16, prep.func_id);
-    aarch64!(ops
-        ; ldr x17, [x29, #160]
-        ; adr x8, =>dispatch_bridge
-        ; blr x8
-    );
-    if destination != 0 {
-        aarch64!(ops ; mov X(destination), x0);
-    }
+
+    // Reload the runtime pointer for package function dispatch in x17.
+    aarch64!(ops ; ldr x17, [x29, #160]);
+
+    // Call package function dispatch with arguments in x0 through x7.
+    aarch64!(ops ; bl =>dispatch_label);
+
+    // Move the return value from x0 to x16 temporarily since x16 does not restore in the caller's context.
+    aarch64!(ops ; mov x16, x0);
+    restore_caller_registers!(ops);
+    // Move the return value from x16 to the destination register.
+    aarch64!(ops ; mov X(destination), x16);
     Ok(())
 }
 
-/// Emits a C ABI entry accepting (runtime, register arguments) and returning a scalar.
-fn emit_runtime_reentry(ops: &mut Assembler, function: DynamicLabel) -> AssemblyOffset {
-    let entry = ops.offset();
+/// Emits the entry used by Rust to call a JIT function.
+/// Loads raw arguments from the array into x0 through x7 and moves the runtime to x17.
+/// The C ABI passes the runtime pointer in x0 and the argument array pointer in x1.
+fn emit_jit_function_entry(ops: &mut Assembler, native_entry: DynamicLabel) {
     aarch64!(ops
         ; stp x29, x30, [sp, #-16]!
         ; mov x29, sp
@@ -197,19 +235,20 @@ fn emit_runtime_reentry(ops: &mut Assembler, function: DynamicLabel) -> Assembly
         ; ldp x2, x3, [x8, #16]
         ; ldp x4, x5, [x8, #32]
         ; ldp x6, x7, [x8, #48]
-        ; bl =>function
+        ; bl =>native_entry
         ; ldp x29, x30, [sp], #16
         ; ret
     );
-    entry
 }
 
+/// Emits dispatch from JIT code to a function in the runtime package.
+/// The Rust handler resolves the function ID to an interpreted or JIT target.
 /// Leaves x0 through x7 in place for the Rust handler's first eight arguments.
 /// The ninth argument is a u32 at sp, followed by the runtime pointer at sp + 8.
 /// Both AAPCS64 and Apple's ABI use these offsets for this parameter sequence.
-fn emit_dispatch_bridge(ops: &mut Assembler, dispatch_bridge: DynamicLabel) {
+fn emit_package_function_dispatch(ops: &mut Assembler, dispatch_label: DynamicLabel) {
     aarch64!(ops
-        ; =>dispatch_bridge
+        ; =>dispatch_label
         ; stp x29, x30, [sp, #-16]!
         ; mov x29, sp
         ; sub sp, sp, #16
@@ -248,12 +287,15 @@ pub(crate) fn compile_func(
 
     let (labels, dyn_labels) = init_labels(&instructions, &mut ops)?;
 
-    let function = ops.new_dynamic_label();
-    let dispatch_bridge = ops.new_dynamic_label();
-    let entry = emit_runtime_reentry(&mut ops, function);
+    let native_entry = ops.new_dynamic_label();
+    let dispatch_label = ops.new_dynamic_label();
+    let entrypoint = ops.offset();
 
-    aarch64!(ops ; =>function);
-    prologue_save_all!(ops);
+    emit_jit_function_entry(&mut ops, native_entry);
+    emit_package_function_dispatch(&mut ops, dispatch_label);
+
+    aarch64!(ops ; =>native_entry);
+    save_callee_registers!(ops);
     let body_start = ops.offset().0;
 
     let mut reg_alloc = FuncRegisterAllocCtx::init(func);
@@ -361,7 +403,7 @@ pub(crate) fn compile_func(
                         check_register_type(declaration)?;
                     }
                 }
-                emit_function_call(&mut ops, &mut reg_alloc, &fcp, x.dest, dispatch_bridge)?;
+                emit_function_call(&mut ops, &mut reg_alloc, &fcp, x.dest, dispatch_label)?;
             }
             ReturnWithValue(x) => {
                 let s = reg_alloc.ensure(x.src)?;
@@ -482,13 +524,12 @@ pub(crate) fn compile_func(
 
     let body_end = ops.offset().0;
     // aarch64!(ops ; mov x0, 0);
-    epilogue_restore_all!(ops);
-    emit_dispatch_bridge(&mut ops, dispatch_bridge);
+    restore_callee_registers!(ops);
 
     ops.commit()
         .map_err(|error| format!("Failed to commit compilation: {error}"))?;
 
-    Ok((ops, entry, body_start..body_end))
+    Ok((ops, entrypoint, body_start..body_end))
 }
 
 pub(crate) fn print_native_instructions(

@@ -62,9 +62,10 @@ preserving 16-byte stack alignment. These offsets apply to both AAPCS64 and
 Apple's AArch64 ABI for this parameter sequence. The Rust handler wraps the eight
 values in an array before setup, and the compiler preserves their values across
 calls. Argument moves use registers only, with `x8` as temporary storage for
-overlapping moves. Calls discard caller-saved register values and put the returned
-`x0` value directly in the `Invoke` destination. Preserving live caller values
-across calls and spilling values to the stack are deferred. The function frame
+overlapping moves. Calls save and restore `x0` through `x15` around dispatch.
+The returned `x0` value is held in reserved `x16` during restoration, then copied
+to the `Invoke` destination. Other allocated value registers are preserved by
+the platform ABI. General register spilling remains deferred. The function frame
 still retains the runtime pointer and preserves the registers required by the
 platform ABI. The dispatch bridge still stacks the function ID and runtime pointer
 for the Rust handler.
@@ -107,9 +108,11 @@ The existing scalar JIT signature and instruction restrictions still apply.
 
 Use `-f` or `--function <id>` to execute a specific Ginkgo function with no
 parameters. IDs accept decimal or hexadecimal (`0x`) notation. This works with
-libraries and executables and bypasses the package entry point. The function must
-have a body. Functions requiring parameters and extra command-line arguments are
-rejected. Each returned value is printed to standard output on its own line.
+libraries and executables and bypasses the package entry point. Executing a
+library function prints a warning to standard error once per command, including
+with `--jit` or `--repeat`. The function must have a body. Functions requiring
+parameters and extra command-line arguments are rejected. Each returned value is
+printed to standard output on its own line.
 Scalar values use their plain representation, and other values use debug
 formatting. Functions returning no value print nothing. Successful execution exits
 with code zero. `--repeat` repeats the selected function and prints each result.

@@ -301,6 +301,89 @@ fn recursive_calls_release_context_borrows_and_honor_early_returns() {
 }
 
 #[test]
+fn call_results_survive_register_restoration_for_every_destination() {
+    // The allocator can use x0-x7, x10-x15, and x19-x28 for values.
+    for destination in 0..24 {
+        let mut package = package();
+        integer_constant(&mut package, 0, 7);
+        integer_constant(&mut package, 1, -0x1234_5678_9abc_def);
+        let mut caller = (0..24)
+            .map(|register| load(0, register))
+            .collect::<Vec<_>>();
+        caller.extend(call(2, &[], destination));
+        for register in 1..24 {
+            caller.push(binary(Opcode::Add, 0, register, 0));
+        }
+        caller.push(ret(0));
+        add_function(&mut package, 1, vec![], BuiltinType::Integer, caller);
+        add_function(
+            &mut package,
+            2,
+            vec![],
+            BuiltinType::Integer,
+            vec![load(1, 0), ret(0)],
+        );
+        for callee_jit in [false, true] {
+            let runtime = runtime_package(package.clone()).unwrap();
+            compile(&runtime, 1);
+            if callee_jit {
+                compile(&runtime, 2);
+            }
+            assert_eq!(
+                invoke_integer(&runtime, 1, &[]),
+                -0x1234_5678_9abc_def + 23 * 7,
+                "destination r{destination}, callee JIT {callee_jit}"
+            );
+        }
+    }
+}
+
+#[test]
+fn fibonacci_preserves_arguments_and_results_across_recursive_calls() {
+    let mut package = package();
+    integer_constant(&mut package, 0, 1);
+    integer_constant(&mut package, 1, 2);
+    integer_constant(&mut package, 2, 10);
+    let mut branch = instruction(
+        Opcode::ConditionalJump,
+        vec![Operand::Register(2), Operand::Address(1)],
+    );
+    branch.flags = Some(2);
+    let mut code = vec![
+        load(0, 1),
+        binary(Opcode::LessThanOrEqual, 0, 1, 2),
+        branch,
+        ret(1),
+        binary(Opcode::Subtract, 0, 1, 3),
+    ];
+    code.extend(call(1, &[3], 4));
+    code.extend([load(1, 5), binary(Opcode::Subtract, 0, 5, 6)]);
+    code.extend(call(1, &[6], 7));
+    code.extend([binary(Opcode::Add, 4, 7, 8), ret(8)]);
+    add_function(
+        &mut package,
+        1,
+        vec![declaration(BuiltinType::Integer)],
+        BuiltinType::Integer,
+        code,
+    );
+    let mut wrapper = vec![load(2, 0)];
+    wrapper.extend(call(1, &[0], 1));
+    wrapper.push(ret(1));
+    add_function(&mut package, 2, vec![], BuiltinType::Integer, wrapper);
+    for (caller_jit, callee_jit) in [(false, false), (false, true), (true, false), (true, true)] {
+        let runtime = runtime_package(package.clone()).unwrap();
+        if caller_jit {
+            compile(&runtime, 2);
+        }
+        if callee_jit {
+            compile(&runtime, 1);
+        }
+        assert_eq!(invoke_integer(&runtime, 2, &[]), 89);
+    }
+}
+
+#[test]
 fn zero_argument_and_void_calls_use_the_same_dispatch_path() {
     let mut package = package();
     integer_constant(&mut package, 0, 42);
