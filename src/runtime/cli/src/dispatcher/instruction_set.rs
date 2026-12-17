@@ -2,6 +2,8 @@ use arc_shared::acorn::Package as AcornPackage;
 use arc_shared::common::options::cmdec_options::CmdecOptions;
 use arc_shared::ginkgo::Package as GinkgoPackage;
 use std::path::Path;
+use crate::dispatcher::acorn::AcornInstructionSet;
+use crate::dispatcher::ginkgo::GinkgoInstructionSet;
 
 pub(super) trait InstructionSet {
     type Package;
@@ -31,12 +33,12 @@ impl DecodedPackage {
         options: &CmdecOptions,
         source_info_path: Option<&Path>,
     ) -> Result<Self, String> {
-        if super::ginkgo::GinkgoInstructionSet::matches(bytes) {
-            return super::ginkgo::GinkgoInstructionSet::decode(bytes, options, source_info_path)
+        if GinkgoInstructionSet::matches(bytes) {
+            return GinkgoInstructionSet::decode(bytes, options, source_info_path)
                 .map(Self::Ginkgo);
         }
-        if super::acorn::AcornInstructionSet::matches(bytes) {
-            return super::acorn::AcornInstructionSet::decode(bytes, options, source_info_path)
+        if AcornInstructionSet::matches(bytes) {
+            return AcornInstructionSet::decode(bytes, options, source_info_path)
                 .map(Self::Acorn);
         }
         Err("Unrecognized package format".to_string())
@@ -58,13 +60,13 @@ impl DecodedPackage {
                 if jit {
                     return Err("JIT execution requires a Ginkgo package".into());
                 }
-                super::acorn::AcornInstructionSet::execute(&package, repeat, args, verbose)
+                AcornInstructionSet::execute(&package, repeat, args, verbose)
             }
             Self::Ginkgo(package) => {
                 if jit || function_id.is_some() {
                     super::ginkgo::execute_function(package, repeat, jit, function_id)
                 } else {
-                    super::ginkgo::GinkgoInstructionSet::execute(&package, repeat, args, verbose)
+                    GinkgoInstructionSet::execute(&package, repeat, args, verbose)
                 }
             }
         }

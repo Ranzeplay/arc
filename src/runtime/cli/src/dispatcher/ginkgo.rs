@@ -71,6 +71,9 @@ pub(super) fn execute_function(
         Some(_) => return Err(format!("Symbol #0x{target_id:08X} is not a function")),
         None => return Err(format!("Function #0x{target_id:08X} not found")),
     }
+    if package.descriptor.package_type == PackageType::Library {
+        log::warn!("Executing function #0x{target_id:08X} from a library package");
+    }
     let runtime = arc_executor::ginkgo::runtime_package(package)?;
     if jit {
         for (&id, symbol) in &runtime.package.symbols {

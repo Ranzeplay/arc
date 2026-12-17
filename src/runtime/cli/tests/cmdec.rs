@@ -189,7 +189,7 @@ fn exec_selects_a_parameterless_function_in_libraries_and_executables() {
     external[26..30].copy_from_slice(&0u32.to_le_bytes()); // Return none.
     let code = [entry_code.as_slice(), selected_code.as_slice()].concat();
     let library = package_with_pools(&[&entry, &selected, &external], &[vec![(0, 7)]], &code);
-    for bytes in [library.clone(), executable(library, 42)] {
+    for (is_library, bytes) in [(true, library.clone()), (false, executable(library, 42))] {
         let fixture = Fixture::new(&bytes);
         for selection in [["--function", "99"], ["-f", "0x63"]] {
             for jit in [false, true] {
@@ -201,6 +201,12 @@ fn exec_selects_a_parameterless_function_in_libraries_and_executables() {
                 let output = fixture.run("exec", &arguments);
                 let text = stderr(&output);
                 assert!(output.status.success(), "{arguments:?}\n{text}");
+                assert_eq!(
+                    text.matches("Executing function #0x00000063 from a library package")
+                        .count(),
+                    usize::from(is_library),
+                    "{text}"
+                );
                 assert_eq!(
                     String::from_utf8_lossy(&output.stdout).matches('7').count(),
                     2
