@@ -1,4 +1,5 @@
 use super::instruction_set::InstructionSet;
+use arc_shared::common::execution::data::DataValueType;
 use arc_shared::common::options::cmdec_options::CmdecOptions;
 use arc_shared::ginkgo::{Package as GinkgoPackage, SourceInfo};
 use std::path::Path;
@@ -42,28 +43,68 @@ impl InstructionSet for GinkgoInstructionSet {
     }
 }
 
-pub(super) fn execute_jit(package: GinkgoPackage, repeat: u32) -> Result<i32, String> {
+pub(super) fn execute_function(
+    package: GinkgoPackage,
+    repeat: u32,
+    jit: bool,
+    function_id: Option<u32>,
+) -> Result<i32, String> {
     use arc_jit_aarch64::context::JitFunctionContext;
     use arc_shared::ginkgo::{PackageType, Symbol};
     use std::rc::Rc;
 
-    if package.descriptor.package_type == PackageType::Library {
+    if function_id.is_none() && package.descriptor.package_type == PackageType::Library {
         return Err("Library packages cannot be executed".into());
     }
-    let entry_id = package.descriptor.entrypoint_function_id;
+    let target_id = function_id.unwrap_or(package.descriptor.entrypoint_function_id);
+    match package.symbols.get(&target_id) {
+        Some(Symbol::Function(function)) => {
+            if function.code_length == 0 {
+                return Err(format!("Function #0x{target_id:08X} is external"));
+            }
+            if !function.parameters.is_empty() {
+                return Err(format!(
+                    "Function #0x{target_id:08X} must have no parameters"
+                ));
+            }
+        }
+        Some(_) => return Err(format!("Symbol #0x{target_id:08X} is not a function")),
+        None => return Err(format!("Function #0x{target_id:08X} not found")),
+    }
     let runtime = arc_executor::ginkgo::runtime_package(package)?;
-    runtime.function(entry_id)?;
-    for (&id, symbol) in &runtime.package.symbols {
-        if matches!(symbol, Symbol::Function(function) if function.code_length > 0) {
-            let function = JitFunctionContext::compile(&runtime.package, id)
-                .map_err(|error| format!("Failed to JIT compile function #0x{id:08X}: {error}"))?;
-            runtime.register(Rc::new(function))?;
+    if jit {
+        for (&id, symbol) in &runtime.package.symbols {
+            if matches!(symbol, Symbol::Function(function) if function.code_length > 0) {
+                let function =
+                    JitFunctionContext::compile(&runtime.package, id).map_err(|error| {
+                        format!("Failed to JIT compile function #0x{id:08X}: {error}")
+                    })?;
+                runtime.register(Rc::new(function))?;
+            }
         }
     }
     for _ in 0..repeat {
-        runtime.invoke(entry_id, &Default::default())?;
+        let result = runtime.invoke(target_id, &Default::default())?;
+        if function_id.is_some()
+            && let Some(value) = result
+        {
+            println!("{}", format_return_value(&value.borrow().value));
+        }
     }
     Ok(0)
+}
+
+fn format_return_value(value: &DataValueType) -> String {
+    match value {
+        DataValueType::Bool(value) => value.to_string(),
+        DataValueType::Integer(value) => value.to_string(),
+        DataValueType::Decimal(value) => value.to_string(),
+        DataValueType::String(value) => value.clone(),
+        DataValueType::Char(value) => value.to_string(),
+        DataValueType::Byte(value) => value.to_string(),
+        DataValueType::None => "none".into(),
+        value => format!("{value:?}"),
+    }
 }
 
 pub(super) fn read_source_info(path: &Path) -> Result<SourceInfo, String> {
@@ -76,4 +117,25 @@ pub(super) fn read_source_info(path: &Path) -> Result<SourceInfo, String> {
         ));
     }
     Ok(info)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn return_values_use_readable_scalar_formatting() {
+        for (value, expected) in [
+            (DataValueType::Bool(true), "true"),
+            (DataValueType::Bool(false), "false"),
+            (DataValueType::Integer(-123), "-123"),
+            (DataValueType::Decimal(1.5), "1.5"),
+            (DataValueType::String("hello".into()), "hello"),
+            (DataValueType::Char('λ'), "λ"),
+            (DataValueType::Byte(255), "255"),
+            (DataValueType::None, "none"),
+        ] {
+            assert_eq!(format_return_value(&value), expected);
+        }
+    }
 }

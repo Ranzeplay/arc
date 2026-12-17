@@ -113,7 +113,7 @@ impl RuntimePackage {
 
 /// Scalar values supported by the initial general-purpose-register JIT ABI.
 pub fn check_register_type(declaration: &Declaration) -> Result<(), String> {
-    if declaration.dimension != 0 || declaration.allow_none {
+    if declaration.dimension != 0 {
         return Err("JIT register ABI does not support arrays or nullable values".into());
     }
     match BuiltinType::from_repr(declaration.type_id) {

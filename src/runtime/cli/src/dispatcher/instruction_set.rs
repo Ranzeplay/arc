@@ -48,17 +48,21 @@ impl DecodedPackage {
         args: Vec<String>,
         verbose: bool,
         jit: bool,
+        function_id: Option<u32>,
     ) -> Result<i32, String> {
         match self {
             Self::Acorn(package) => {
+                if function_id.is_some() {
+                    return Err("Executing a selected function requires a Ginkgo package".into());
+                }
                 if jit {
                     return Err("JIT execution requires a Ginkgo package".into());
                 }
                 super::acorn::AcornInstructionSet::execute(&package, repeat, args, verbose)
             }
             Self::Ginkgo(package) => {
-                if jit {
-                    super::ginkgo::execute_jit(package, repeat)
+                if jit || function_id.is_some() {
+                    super::ginkgo::execute_function(package, repeat, jit, function_id)
                 } else {
                     super::ginkgo::GinkgoInstructionSet::execute(&package, repeat, args, verbose)
                 }

@@ -11,7 +11,7 @@ pub fn decode(opt: CmdecOptions, source_path: Option<&Path>) -> Result<(), Strin
 }
 
 pub fn decode_local(
-    mut opt: CmdecOptions,
+    opt: CmdecOptions,
     source_path: Option<&Path>,
     function_id: u32,
     jit: bool,

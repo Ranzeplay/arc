@@ -89,6 +89,8 @@ that declaration.
 ```sh
 arc_cli exec package.arc
 arc_cli exec package.arc --jit --repeat 2
+arc_cli exec package.arc --function 0x2a
+arc_cli exec package.arc --function 42 --jit --repeat 2
 arc_cli decode global package.arc -c -s -f -i -d
 arc_cli decode local package.arc 42 -c -s -f -i -d -r
 arc_cli decode local package.arc 0x2a --jit
@@ -102,6 +104,18 @@ finishes before execution and is reused for `--repeat`. A compilation failure in
 any function stops execution, including a function that is never called. External
 functions retain standard-library lookup. Execution does not print disassembly.
 The existing scalar JIT signature and instruction restrictions still apply.
+
+Use `-f` or `--function <id>` to execute a specific Ginkgo function with no
+parameters. IDs accept decimal or hexadecimal (`0x`) notation. This works with
+libraries and executables and bypasses the package entry point. The function must
+have a body. Functions requiring parameters and extra command-line arguments are
+rejected. Each returned value is printed to standard output on its own line.
+Scalar values use their plain representation, and other values use debug
+formatting. Functions returning no value print nothing. Successful execution exits
+with code zero. `--repeat` repeats the selected function and prints each result.
+`--jit` retains eager compilation of all functions with bodies before invoking
+the selected function. Executing the package entry point without `--function`
+keeps its existing output behavior.
 
 `decode global` preserves the original whole-package views. `decode local`
 requires a decimal or hexadecimal function ID and supports the same view flags.

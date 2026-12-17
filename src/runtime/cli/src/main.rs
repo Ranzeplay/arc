@@ -35,7 +35,13 @@ fn run(args: Args) -> Result<i32, String> {
             let bytes = std::fs::read(&opt.path)
                 .map_err(|error| format!("Failed to read {}: {error}", opt.path.display()))?;
             let package = DecodedPackage::decode(&bytes, &opt, None)?;
-            package.execute(command.repeat, command.args, args.verbose, command.jit)
+            package.execute(
+                command.repeat,
+                command.args,
+                args.verbose,
+                command.jit,
+                command.function_id,
+            )
         }
         Some(Subcommands::Decode(DecodeScope::Global(command))) => {
             dispatcher::cmdec::decode(

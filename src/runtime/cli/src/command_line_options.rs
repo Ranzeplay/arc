@@ -104,6 +104,15 @@ pub struct ExecuteCommand {
     #[arg(help = "Path to the package file")]
     pub path: PathBuf,
     #[arg(
+        short = 'f',
+        long = "function",
+        value_name = "ID",
+        value_parser = parse_function_id,
+        conflicts_with = "args",
+        help = "Execute a Ginkgo function with no parameters by decimal or hexadecimal ID"
+    )]
+    pub function_id: Option<u32>,
+    #[arg(
         short = 'j',
         long,
         help = "Eagerly JIT compile all package functions before executing"

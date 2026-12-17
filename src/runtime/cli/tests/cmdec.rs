@@ -173,6 +173,140 @@ fn stderr(output: &Output) -> String {
 }
 
 #[test]
+fn exec_selects_a_parameterless_function_in_libraries_and_executables() {
+    let print_id = b"NArc+NStd+NConsole+FPrintInteger@Sint*Snone"
+        .iter()
+        .fold(5381u32, |hash, &byte| {
+            hash.wrapping_mul(33).wrapping_add(u32::from(byte))
+        });
+    let entry_code = [0x1b, 0];
+    let mut selected_code = vec![0x1c, 0, 0, 0, 0, 0, 0, 0, 0x17];
+    selected_code.extend(print_id.to_le_bytes());
+    selected_code.extend([0x18, 0, 0, 0, 0x19, 1, 0, 0, 0x1b, 0]);
+    let entry = function_symbol(42, 0, entry_code.len(), 0, 0);
+    let selected = function_symbol(99, entry_code.len(), selected_code.len(), 0, 0);
+    let mut external = function_symbol(print_id, 0, 0, 1, 2);
+    external[26..30].copy_from_slice(&0u32.to_le_bytes()); // Return none.
+    let code = [entry_code.as_slice(), selected_code.as_slice()].concat();
+    let library = package_with_pools(&[&entry, &selected, &external], &[vec![(0, 7)]], &code);
+    for bytes in [library.clone(), executable(library, 42)] {
+        let fixture = Fixture::new(&bytes);
+        for selection in [["--function", "99"], ["-f", "0x63"]] {
+            for jit in [false, true] {
+                let mut arguments = selection.to_vec();
+                arguments.extend(["--repeat", "2"]);
+                if jit {
+                    arguments.push("--jit");
+                }
+                let output = fixture.run("exec", &arguments);
+                let text = stderr(&output);
+                assert!(output.status.success(), "{arguments:?}\n{text}");
+                assert_eq!(
+                    String::from_utf8_lossy(&output.stdout).matches('7').count(),
+                    2
+                );
+                assert!(!text.contains("=== Instructions"), "{text}");
+            }
+        }
+    }
+}
+
+#[test]
+fn exec_selected_function_can_return_a_value() {
+    let code = [0x1c, 0, 0, 0, 0, 0, 0, 0, 0x1a, 0, 0, 0];
+    let symbol = function_symbol(42, 0, code.len(), 0, 2);
+    for value in [-123, 0, 123] {
+        let fixture = Fixture::new(&package_with_pools(&[&symbol], &[vec![(0, value)]], &code));
+        for jit in [false, true] {
+            for repeat in ["0", "1", "2"] {
+                let mut flags = vec!["-f", "42", "--repeat", repeat];
+                if jit {
+                    flags.push("-j");
+                }
+                let output = fixture.run("exec", &flags);
+                assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+                assert_eq!(
+                    String::from_utf8_lossy(&output.stdout),
+                    format!("{value}\n").repeat(repeat.parse().unwrap())
+                );
+            }
+        }
+        // Executing a package keeps its existing output behavior.
+        let executable = Fixture::new(&executable(
+            package_with_pools(&[&symbol], &[vec![(0, value)]], &code),
+            42,
+        ));
+        for flags in [vec![], vec!["-j"]] {
+            let output = executable.run("exec", &flags);
+            assert!(output.status.success(), "{}", stderr(&output));
+            assert!(output.stdout.is_empty());
+        }
+    }
+}
+
+#[test]
+fn exec_selected_function_without_a_return_value_prints_nothing() {
+    let code = [0x1b, 0];
+    let symbol = function_symbol(42, 0, code.len(), 0, 0);
+    let fixture = Fixture::new(&package_with_symbol(&symbol, &code));
+    for flags in [vec!["-f", "42"], vec!["-f", "42", "-j"]] {
+        let output = fixture.run("exec", &flags);
+        assert!(output.status.success(), "{}", stderr(&output));
+        assert!(output.stdout.is_empty());
+    }
+}
+
+#[test]
+fn exec_selected_function_reports_invalid_targets() {
+    let code = [0x1a, 0, 0, 0];
+    let parameterized = function_symbol(42, 0, code.len(), 1, 2);
+    let external = function_symbol(99, 0, 0, 0, 0);
+    let fixture = Fixture::new(&package_with_symbols(
+        &[&parameterized, &external, &[100, 0, 0, 0, 1]],
+        &code,
+    ));
+    for (id, message) in [
+        ("42", "Function #0x0000002A must have no parameters"),
+        ("99", "Function #0x00000063 is external"),
+        ("100", "Symbol #0x00000064 is not a function"),
+        ("1", "Function #0x00000001 not found"),
+        ("bad", "Invalid function ID"),
+        ("4294967296", "Invalid function ID"),
+    ] {
+        for jit in [false, true] {
+            let mut arguments = vec!["--function", id];
+            if jit {
+                arguments.push("-j");
+            }
+            let output = fixture.run("exec", &arguments);
+            let text = stderr(&output);
+            assert!(!output.status.success(), "{arguments:?}\n{text}");
+            assert!(text.contains(message), "{text}");
+            assert!(!text.contains("panicked"), "{text}");
+        }
+    }
+    let output = fixture.run("exec", &["--function", "42", "extra"]);
+    assert!(!output.status.success());
+    assert!(stderr(&output).contains("cannot be used with"));
+}
+
+#[test]
+fn exec_selected_function_retains_eager_jit_compilation() {
+    let code = [0x1b, 0];
+    let selected = function_symbol(42, 0, code.len(), 0, 0);
+    let unsupported = function_symbol(99, code.len(), code.len(), 0, 5);
+    let fixture = Fixture::new(&package_with_symbols(
+        &[&selected, &unsupported],
+        &code.repeat(2),
+    ));
+    let output = fixture.run("exec", &["-f", "42"]);
+    assert!(output.status.success(), "{}", stderr(&output));
+    let output = fixture.run("exec", &["-f", "42", "-j"]);
+    assert!(!output.status.success());
+    assert!(stderr(&output).contains("Failed to JIT compile function #0x00000063"));
+}
+
+#[test]
 fn auto_detects_ginkgo_and_respects_display_options() {
     let fixture = Fixture::new(&package());
     let quiet = fixture.run("decode global", &[]);
